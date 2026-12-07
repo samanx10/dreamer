@@ -29,7 +29,7 @@ Docker containers — all local to this machine.
 ## Quick start
 
 ```bash
-git clone https://github.com/SamanPandey-in/dreamer.git
+git clone https://github.com/samanx10/dreamer.git
 cd dreamer
 sudo chmod +x ./install.sh
 sudo ./install.sh --domain yourdomain.com --cloudflare-token YOUR_CF_TOKEN

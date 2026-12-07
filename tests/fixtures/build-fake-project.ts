@@ -10,8 +10,8 @@ export function buildFakeProject(overrides: Partial<Project> = {}): Project {
     slug: 'demo-app-a1b2c3',
     description: null,
 
-    repoUrl: 'https://github.com/SamanPandey-in/demo-app',
-    repoFullName: 'SamanPandey-in/demo-app',
+    repoUrl: 'https://github.com/samanx10/demo-app',
+    repoFullName: 'samanx10/demo-app',
     defaultBranch: 'main',
     isPrivate: false,
 

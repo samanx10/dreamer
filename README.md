@@ -301,7 +301,7 @@ MIT — see [LICENSE](LICENSE).
 # Recruiter
 <div align="center">
 
-Built by [Saman Pandey](https://github.com/SamanPandey-in)  
+Built by [Saman Pandey](https://github.com/samanx10)  
 Computer Science, VESIT Mumbai
 
 *If you're reading this as a recruiter: the interesting parts are the scale-to-zero wake-up proxy, the database-level state machine trigger, and the dual execution engine abstraction. <a href="mailto:samanp.work@gmail.com">Send Email</a> to `samanp.work@gmail.com` to get a walkthrough of the actual cloud version.*

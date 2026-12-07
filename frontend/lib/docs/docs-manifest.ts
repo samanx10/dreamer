@@ -36,4 +36,4 @@ export function getDocBySource(source: string): DocEntry | undefined {
 // (internal build-log style docs) — send the reader to the source on GitHub
 // instead of a 404.
 export const GITHUB_DOCS_BASE =
-  "https://github.com/SamanPandey-in/dreamer/blob/main/docs/";
+  "https://github.com/samanx10/dreamer/blob/main/docs/";

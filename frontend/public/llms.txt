@@ -4,7 +4,7 @@
 
 Dreamer clones a repo, auto-detects its framework, builds it as either a static site or a server-rendered dynamic app, containerizes it, provisions a wildcard subdomain, streams build logs in real time, and redeploys automatically on every push to the production branch (pinned to the exact commit pushed, via a GitHub App webhook — not a polling-based or manual trigger).
 
-Built by Saman Pandey ([github.com/SamanPandey-in](https://github.com/SamanPandey-in)).
+Built by Saman Pandey ([github.com/samanx10](https://github.com/samanx10)).
 
 ## Docs
 

@@ -10,14 +10,14 @@ export function buildFakePushPayload(overrides: Partial<GithubPushPayload> = {})
     before: '0000000000000000000000000000000000000a',
     after: '1111111111111111111111111111111111111b',
     deleted: false,
-    repository: { id: 555222, full_name: 'SamanPandey-in/demo-app' },
+    repository: { id: 555222, full_name: 'samanx10/demo-app' },
     installation: { id: 999111 },
     head_commit: {
       id: '1111111111111111111111111111111111111b',
       message: 'fix: correct build output path',
-      author: { name: 'Saman Pandey', username: 'SamanPandey-in' },
+      author: { name: 'Saman Pandey', username: 'samanx10' },
     },
-    pusher: { name: 'SamanPandey-in' },
+    pusher: { name: 'samanx10' },
     ...overrides,
   };
 }
@@ -27,7 +27,7 @@ export function buildFakeInstallationPayload(
 ): GithubInstallationPayload {
   return {
     action: 'deleted',
-    installation: { id: 999111, account: { login: 'SamanPandey-in', type: 'User' } },
+    installation: { id: 999111, account: { login: 'samanx10', type: 'User' } },
     ...overrides,
   };
 }
@@ -38,7 +38,7 @@ export function buildFakeInstallationRepositoriesPayload(
   return {
     action: 'removed',
     installation: { id: 999111 },
-    repositories_removed: [{ id: 555222, full_name: 'SamanPandey-in/demo-app' }],
+    repositories_removed: [{ id: 555222, full_name: 'samanx10/demo-app' }],
     ...overrides,
   };
 }
