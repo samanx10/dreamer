@@ -54,3 +54,6 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Run SPA tests
+        run: npm run test:spa

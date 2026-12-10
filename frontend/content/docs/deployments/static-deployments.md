@@ -115,40 +115,28 @@ See [reverse-proxy docs](../reverse-proxy/README.md) for the full routing
 picture across both deployment types. The STATIC-specific piece:
 
 ```js
-const resolvesTo = `${BASE_PATH}/${subdomain}`;
+const resolvesTo = `${BASE_PATH}/${route.slug}`;
+req.url = rewriteStaticUrl(req.method, req.url);
 proxy.web(req, res, { target: resolvesTo, changeOrigin: true });
 ```
 
-`BASE_PATH` is the S3 bucket's HTTPS endpoint plus the `__outputs`
-prefix — `subdomain` (which is exactly `project.slug`, by construction)
-completes the same key prefix every upload wrote to.
+`BASE_PATH` is the object store endpoint plus the `__outputs` prefix.
+The resolved project slug completes the same key prefix every upload
+wrote to, including requests on a custom domain.
 
-**One deliberate quirk: the `/` → `/index.html` rewrite.**
+**Static SPA fallback.**
 
 ```js
-proxy.on('proxyReq', (proxyReq, req, _res) => {
-  if (req.dreamerRouteType === 'STATIC' && req.url === '/') {
-    proxyReq.path += 'index.html';
-  }
-});
+req.url = rewriteStaticUrl(req.method, req.url);
 ```
 
-S3 is a plain object store — there is no object literally named `""` at
-a bucket root, so a request for `/` has nothing to match unless
-something rewrites it to the actual object that exists,
-`__outputs/{slug}/index.html`. This rewrite is scoped to STATIC requests
-only (`req.dreamerRouteType`, set earlier in the request handler) —
-applying it to a DYNAMIC request would corrupt the path before it ever
-reaches the app container's own router.
-
-This is also, not coincidentally, why a single-page app's client-side
-router works at all through this proxy for the root path but a **deep
-link** (`/dashboard/settings` on first load, not a client-side
-navigation) does NOT automatically work — this rewrite only covers the
-exact bare `/` path, not every unmatched route. A production version of
-this platform would extend this to a proper SPA fallback (any 404 from
-S3 retried against `index.html`); as shipped, it covers the common case
-(the root path) and no more.
+The object store has no directory-index behavior. For static GET and
+HEAD requests, the proxy maps `/`, URLs with only a query string, and
+extensionless paths such as `/dashboard/settings` to `/index.html`.
+It retains the query string, so `/?utm=x` requests
+`/index.html?utm=x`. Requests for files such as `/assets/app.js` keep
+their original path. Dynamic requests go to the app unchanged. A
+missing file with an extension still returns the object's 404.
 
 ## Teardown
 

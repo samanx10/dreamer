@@ -138,10 +138,8 @@ as a hit.
 directly (`${BASE_PATH}/${subdomain}`, where `BASE_PATH` already
 includes the `__outputs` prefix every build uploaded under). See
 [static deployments](../deployments/static-deployments.md) for the
-`/` → `/index.html` rewrite this path also needs, scoped specifically to
-STATIC requests via a `req.dreamerRouteType` flag set before the
-`proxy.web()` call — applying that rewrite to a DYNAMIC request would
-corrupt the path before it ever reaches the app's own router.
+static GET and HEAD rewrite: root and extensionless paths serve
+`index.html`, with the query string retained. File paths stay intact.
 
 **DYNAMIC** — proxies straight to the deployment's own app container, at
 its container-to-container URL (`http://dreamer-app-{slug}:3000`) on the

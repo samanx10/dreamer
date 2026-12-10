@@ -2,6 +2,7 @@ const express = require('express')
 const httpProxy = require('http-proxy')
 const { resolveRoute } = require('./deployment-lookup')
 const { recordRequest, startFlushLoop, stopFlushLoop } = require('./metrics-recorder')
+const { rewriteStaticUrl } = require('./spa-rewrite')
 const app = express()
 
 const PORT = process.env.PORT || 9000
@@ -52,25 +53,15 @@ app.use(async (req, res) => {
             return
         }
 
-        req.dreamerRouteType = 'DYNAMIC'
         proxy.web(req, res, { target: route.appUrl, changeOrigin: true })
         return
     }
 
-    req.dreamerRouteType = 'STATIC'
     // Keyed by route.slug, never hostname — a custom domain's hostname has
     // no relationship to the project slug at all.
     const resolvesTo = `${BASE_PATH}/${route.slug}`
+    req.url = rewriteStaticUrl(req.method, req.url)
     proxy.web(req, res, { target: resolvesTo, changeOrigin: true })
-})
-
-proxy.on('proxyReq', (proxyReq, req, _res) => {
-    // MinIO/S3 has no directory-index behavior — "/" must be rewritten to
-    // index.html. STATIC only: appending it before a Next.js server would
-    // corrupt the path its router needs to see unchanged.
-    if (req.dreamerRouteType === 'STATIC' && req.url === '/') {
-        proxyReq.path += 'index.html'
-    }
 })
 
 proxy.on('error', (err, _req, res) => {
