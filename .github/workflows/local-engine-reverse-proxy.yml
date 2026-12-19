@@ -57,3 +57,56 @@ jobs:
 
       - name: Run SPA tests
         run: npm run test:spa
+
+  rust:
+    name: Rust proxy checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: dreamer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    defaults:
+      run:
+        working-directory: reverse-proxy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Rust tests
+        run: cargo test --locked
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/dreamer_test
+          TEST_REDIS_URL: redis://127.0.0.1:6379
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  container:
+    name: Build Rust container
+    needs: rust
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: reverse-proxy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build Rust container
+        run: docker build -f Dockerfile.rust -t local-engine-reverse-proxy:rust .

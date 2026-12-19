@@ -150,7 +150,7 @@ services:
   reverse-proxy:
     build:
       context: ./reverse-proxy
-      dockerfile: Dockerfile
+      dockerfile: ${REVERSE_PROXY_DOCKERFILE:-Dockerfile.rust}
     restart: unless-stopped
     env_file:
       - ./reverse-proxy/.env

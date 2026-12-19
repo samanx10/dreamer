@@ -1,0 +1,25 @@
+[package]
+name = "dreamer-reverse-proxy"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "dreamer_reverse_proxy"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1"
+async-stream = "0.3"
+axum = { version = "0.8", features = ["http1", "http2"] }
+dotenvy = "0.15"
+futures-util = "0.3"
+moka = { version = "0.12", features = ["future"] }
+redis = { version = "0.27", features = ["aio", "tokio-rustls-comp", "tls-rustls-webpki-roots", "connection-manager"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "derive"] }
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
