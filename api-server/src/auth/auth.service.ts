@@ -102,8 +102,10 @@ export async function login(input: LoginInput, meta: SessionMeta) {
   const accessToken = signAccessToken(user.id, user.email);
   const { rawToken: refreshToken } = await createSession(user.id, meta);
 
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  await audit(user.id, isNewSignIn ? 'user.login_new_device' : 'user.login', meta);
+  await Promise.all([
+    prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+    audit(user.id, isNewSignIn ? 'user.login_new_device' : 'user.login', meta),
+  ]);
 
   return { accessToken, refreshToken, user: toPublicUser(user) };
 }

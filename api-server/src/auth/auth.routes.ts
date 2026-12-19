@@ -17,6 +17,7 @@ import { requireAuth } from './auth.middleware';
 import { validate } from '../middleware/validate.middleware';
 import {
   loginRateLimiter,
+  loginEmailRateLimiter,
   setupRateLimiter,
   refreshRateLimiter,
 } from '../middleware/rate-limiter.middleware';
@@ -33,7 +34,7 @@ export const authRouter = Router();
 authRouter.get('/setup-status', setupStatusHandler);
 authRouter.post('/setup', setupRateLimiter, validate(setupSchema), setupHandler);
 
-authRouter.post('/login', loginRateLimiter, validate(loginSchema), loginHandler);
+authRouter.post('/login', loginRateLimiter, loginEmailRateLimiter, validate(loginSchema), loginHandler);
 authRouter.post('/refresh', refreshRateLimiter, refreshHandler);
 authRouter.post('/logout', logoutHandler);
 authRouter.post('/logout-all', requireAuth, logoutAllHandler);

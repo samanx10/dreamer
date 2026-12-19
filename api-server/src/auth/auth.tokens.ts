@@ -1,12 +1,48 @@
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
+import { logger } from '../lib/logger';
+import { bcryptCompare, bcryptHash } from './bcrypt-pool';
 import type { AccessTokenPayload } from './auth.types';
 
 const REFRESH_SECRET_BYTES = 64;
 const BCRYPT_SALT_ROUNDS = 12; // matches the cost factor documented on User.passwordHash in schema.prisma
+
+// ── Token-secret hashing (refresh sessions) ───────────────────────────────
+//
+// Versioned by prefix, so rows written before this change keep working:
+//   `$2a$…` / `$2b$…`  legacy bcrypt (cost 12) — verified with bcrypt, on the
+//                      worker pool. Sessions upgrade on their next use.
+//   `sha256:<hex>`     current format.
+//
+// Why SHA-256 is enough here (and not for passwords): bcrypt's slowness
+// exists to make guessing LOW-entropy inputs expensive. These secrets are
+// 64 random bytes; nobody brute-forces that, slow hash or not. What we still
+// need — a leaked DB row can't be replayed as a token — only takes preimage
+// resistance, which SHA-256 has. Comparison is constant-time over the digest.
+const TOKEN_HASH_PREFIX = 'sha256:';
+
+export function hashTokenSecret(secret: string): string {
+  return TOKEN_HASH_PREFIX + crypto.createHash('sha256').update(secret, 'utf8').digest('hex');
+}
+
+function isLegacyBcryptHash(stored: string): boolean {
+  return stored.startsWith('$2');
+}
+
+/** Returns whether `secret` matches `stored`, and whether `stored` is a legacy bcrypt hash worth upgrading. */
+async function verifyTokenSecret(secret: string, stored: string): Promise<{ valid: boolean; legacy: boolean }> {
+  if (isLegacyBcryptHash(stored)) {
+    return { valid: await bcryptCompare(secret, stored), legacy: true };
+  }
+  if (!stored.startsWith(TOKEN_HASH_PREFIX)) return { valid: false, legacy: false };
+
+  const expected = Buffer.from(stored.slice(TOKEN_HASH_PREFIX.length), 'hex');
+  const actual = crypto.createHash('sha256').update(secret, 'utf8').digest();
+  if (expected.length !== actual.length) return { valid: false, legacy: false };
+  return { valid: crypto.timingSafeEqual(expected, actual), legacy: false };
+}
 
 // Access token
 // Short-lived, stateless, signed JWT — never written to the DB. Verifying
@@ -24,22 +60,22 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
   return jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload;
 }
 
-// Password hashing
+// Password hashing — still bcrypt cost 12 (passwords ARE low-entropy), but
+// computed on the worker-thread pool so it never occupies the event loop.
 
 export function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
+  return bcryptHash(password, BCRYPT_SALT_ROUNDS);
 }
 
 export function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
+  return bcryptCompare(password, hash);
 }
 
 // ── Refresh tokens (long-lived, stateful — one UserSession row per device) ─
 //
-// The raw token handed to the browser is `${sessionId}.${secret}`; only
-// bcrypt(secret) is persisted. Encoding the sessionId in the token lets
-// /refresh do a single indexed lookup instead of bcrypt-comparing against
-// every session row (bcrypt is deliberately slow).
+// The raw token handed to the browser is `${sessionId}.${secret}`; only a
+// hash of the secret (hashTokenSecret above) is persisted. Encoding the
+// sessionId in the token lets /refresh do a single indexed lookup by id.
 
 export interface SessionMeta {
   ipAddress?: string;
@@ -64,7 +100,7 @@ function unpackRefreshToken(raw: string): { sessionId: string; secret: string } 
 /** Creates a brand new session row and returns the raw token to hand to the client. */
 export async function createSession(userId: string, meta: SessionMeta) {
   const secret = crypto.randomBytes(REFRESH_SECRET_BYTES).toString('hex');
-  const tokenHash = await bcrypt.hash(secret, BCRYPT_SALT_ROUNDS);
+  const tokenHash = hashTokenSecret(secret);
   const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
 
   const session = await prisma.userSession.create({
@@ -97,8 +133,10 @@ export async function rotateSession(rawToken: string, meta: SessionMeta) {
 
   if (!session || session.expiresAt < new Date()) return null;
 
-  const isValid = await bcrypt.compare(unpacked.secret, session.tokenHash);
-  if (!isValid) return null;
+  // A legacy bcrypt row needs no separate upgrade here: rotation deletes it
+  // and createSession below writes the replacement in the sha256 format.
+  const { valid } = await verifyTokenSecret(unpacked.secret, session.tokenHash);
+  if (!valid) return null;
 
   if (!session.user.isActive) return null;
 
@@ -116,7 +154,7 @@ export async function rotateSession(rawToken: string, meta: SessionMeta) {
 }
 
 /**
- * Same validation as rotateSession (raw token -> DB row -> bcrypt compare ->
+ * Same validation as rotateSession (raw token -> DB row -> hash compare ->
  * active-user check) but WITHOUT rotating anything. For callers that only
  * need "who owns this cookie" on a plain GET they can't protect with a CSRF
  * token — minting a fresh session as a side effect of a forgeable cross-site
@@ -134,10 +172,22 @@ export async function verifySessionUser(rawToken: string) {
 
   if (!session || session.expiresAt < new Date()) return null;
 
-  const isValid = await bcrypt.compare(unpacked.secret, session.tokenHash);
-  if (!isValid) return null;
+  const { valid, legacy } = await verifyTokenSecret(unpacked.secret, session.tokenHash);
+  if (!valid) return null;
 
   if (!session.user.isActive) return null;
+
+  if (legacy) {
+    // Upgrade in place so the next check skips bcrypt. Conditional on the
+    // old hash so it can't overwrite a row a concurrent rotation already
+    // replaced. Best effort: the user is already verified either way.
+    await prisma.userSession
+      .updateMany({
+        where: { id: session.id, tokenHash: session.tokenHash },
+        data: { tokenHash: hashTokenSecret(unpacked.secret) },
+      })
+      .catch((err: unknown) => logger.warn('Failed to upgrade legacy session hash', { sessionId: session.id, err }));
+  }
 
   return session.user;
 }
