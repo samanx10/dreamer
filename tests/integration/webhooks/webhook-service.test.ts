@@ -1,19 +1,24 @@
 import '../../setup/test-env';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createPrismaMock, type PrismaMock } from '../../mocks/prisma.mock';
+import { createRedisMock } from '../../mocks/singletons.mock';
 import { buildFakeProject } from '../../fixtures/build-fake-project';
 import { buildFakePushPayload } from '../../fixtures/build-fake-webhook-payloads';
 
 const prismaMock: PrismaMock = createPrismaMock();
+const redisMock = createRedisMock();
 const createWebhookDeployment = vi.fn();
 const hasActiveDeployment = vi.fn();
 
 vi.mock('@api/lib/prisma', () => ({ prisma: prismaMock }));
+vi.mock('@api/lib/redis', () => ({ redis: redisMock }));
 vi.mock('@api/deployments/deployment.service', () => ({
   createWebhookDeployment,
   hasActiveDeployment,
 }));
 
+// Imported after the mocks above are registered so the module under test
+// picks up the mocked prisma/deployment.service instead of the real ones.
 const {
   findProjectsForPush,
   handlePushEvent,
@@ -23,7 +28,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   hasActiveDeployment.mockResolvedValue(false);
   createWebhookDeployment.mockResolvedValue({ id: 'deployment-uuid-1' });
-  prismaMock.webhookDelivery.create.mockResolvedValue({});
+  prismaMock.webhookDelivery.create.mockResolvedValue({ id: 'delivery-row-1' });
+  prismaMock.webhookDelivery.update.mockResolvedValue({});
+  redisMock.set.mockResolvedValue('OK');
+  redisMock.del.mockResolvedValue(1);
 });
 
 describe('findProjectsForPush', () => {
@@ -64,6 +72,7 @@ describe('handlePushEvent — webhook / auto-deploy feature ON', () => {
 
     await handlePushEvent(project, payload, { githubDeliveryId: 'delivery-42' });
 
+    // Claimed first (before any deploy decision), then the outcome is filled in.
     expect(prismaMock.webhookDelivery.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         projectId: project.id,
@@ -72,12 +81,18 @@ describe('handlePushEvent — webhook / auto-deploy feature ON', () => {
         branch: 'main',
         commitHash: payload.after,
         commitMessage: payload.head_commit?.message,
-        deploymentTriggered: true,
-        deploymentId: 'deployment-uuid-1',
-        skipReason: undefined,
+        deploymentTriggered: false,
         rawPayload: payload,
       }),
+      select: { id: true },
     });
+    expect(prismaMock.webhookDelivery.update).toHaveBeenCalledWith({
+      where: { id: 'delivery-row-1' },
+      data: { deploymentTriggered: true, deploymentId: 'deployment-uuid-1', skipReason: undefined },
+    });
+    expect(prismaMock.webhookDelivery.create.mock.invocationCallOrder[0]).toBeLessThan(
+      createWebhookDeployment.mock.invocationCallOrder[0]
+    );
   });
 
   it('strips the refs/heads/ prefix before comparing/recording the branch', async () => {
@@ -106,22 +121,23 @@ describe('handlePushEvent — webhook / auto-deploy feature OFF', () => {
     expect(createWebhookDeployment).not.toHaveBeenCalled();
   });
 
-  it('still records the delivery with deploymentTriggered: false', async () => {
+  it('still records the delivery (for the "why didn\'t this deploy" audit trail) with deploymentTriggered: false', async () => {
     const project = buildFakeProject({ autoDeployEnabled: false });
     const payload = buildFakePushPayload();
 
     await handlePushEvent(project, payload, { githubDeliveryId: 'delivery-3' });
 
-    expect(prismaMock.webhookDelivery.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+    expect(prismaMock.webhookDelivery.update).toHaveBeenCalledWith({
+      where: { id: 'delivery-row-1' },
+      data: {
         deploymentTriggered: false,
         deploymentId: undefined,
         skipReason: 'Auto-deploy is disabled for this project',
-      }),
+      },
     });
   });
 
-  it('checking autoDeployEnabled happens before the branch check', async () => {
+  it('checking autoDeployEnabled happens before the branch check (disabled + wrong branch still reports the auto-deploy reason)', async () => {
     const project = buildFakeProject({ autoDeployEnabled: false, defaultBranch: 'main' });
     const payload = buildFakePushPayload({ ref: 'refs/heads/some-feature-branch' });
 
@@ -145,7 +161,7 @@ describe('handlePushEvent — branch filtering', () => {
 });
 
 describe('handlePushEvent — branch deletion', () => {
-  it('skips when the push represents a branch deletion', async () => {
+  it('skips (does not deploy) when the push represents a branch deletion', async () => {
     const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
     const payload = buildFakePushPayload({ ref: 'refs/heads/main', deleted: true, head_commit: null });
 
@@ -158,7 +174,7 @@ describe('handlePushEvent — branch deletion', () => {
 });
 
 describe('handlePushEvent — concurrency guard', () => {
-  it('skips when a deployment for this project is already active', async () => {
+  it('skips when a deployment for this project is already active, without calling createWebhookDeployment', async () => {
     hasActiveDeployment.mockResolvedValue(true);
     const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
     const payload = buildFakePushPayload({ ref: 'refs/heads/main' });
@@ -181,9 +197,90 @@ describe('handlePushEvent — enqueue failure', () => {
 
     expect(outcome.deploymentTriggered).toBe(false);
     expect(outcome.skipReason).toBe('Failed to start deployment: Redis unavailable');
-    expect(prismaMock.webhookDelivery.create).toHaveBeenCalledWith(
+    expect(prismaMock.webhookDelivery.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ deploymentTriggered: false }) })
     );
+  });
+});
+
+describe('handlePushEvent — delivery idempotency', () => {
+  it('skips a redelivery of an already-processed X-GitHub-Delivery for the same project', async () => {
+    prismaMock.webhookDelivery.create.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+    const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
+    const payload = buildFakePushPayload({ ref: 'refs/heads/main' });
+
+    const outcome = await handlePushEvent(project, payload, { githubDeliveryId: 'delivery-1' });
+
+    expect(outcome).toEqual({ deploymentTriggered: false, skipReason: 'Duplicate delivery (already processed)' });
+    expect(hasActiveDeployment).not.toHaveBeenCalled();
+    expect(createWebhookDeployment).not.toHaveBeenCalled();
+    expect(prismaMock.webhookDelivery.update).not.toHaveBeenCalled();
+  });
+
+  it('rethrows any other error from the claim insert (GitHub will retry)', async () => {
+    prismaMock.webhookDelivery.create.mockRejectedValue(new Error('connection reset'));
+    const project = buildFakeProject();
+
+    await expect(handlePushEvent(project, buildFakePushPayload(), { githubDeliveryId: 'd' })).rejects.toThrow('connection reset');
+    expect(createWebhookDeployment).not.toHaveBeenCalled();
+  });
+});
+
+describe('handlePushEvent — per-project deploy lock', () => {
+  it('takes a short SET NX lock around the active-check + create, and releases it', async () => {
+    const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
+
+    await handlePushEvent(project, buildFakePushPayload({ ref: 'refs/heads/main' }), {});
+
+    expect(redisMock.set).toHaveBeenCalledWith(`webhook:deploy-lock:${project.id}`, '1', 'PX', 30_000, 'NX');
+    expect(createWebhookDeployment).toHaveBeenCalledTimes(1);
+    expect(redisMock.del).toHaveBeenCalledWith(`webhook:deploy-lock:${project.id}`);
+  });
+
+  it('skips when another delivery holds the lock for this project', async () => {
+    redisMock.set.mockResolvedValue(null); // NX failed — key already exists
+    const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
+
+    const outcome = await handlePushEvent(project, buildFakePushPayload({ ref: 'refs/heads/main' }), {});
+
+    expect(outcome.skipReason).toBe('A deployment for this project is already being started');
+    expect(hasActiveDeployment).not.toHaveBeenCalled();
+    expect(createWebhookDeployment).not.toHaveBeenCalled();
+    expect(redisMock.del).not.toHaveBeenCalled(); // never release someone else's lock
+  });
+
+  it('still deploys if Redis is unreachable for the lock (delivery-id claim remains the guard)', async () => {
+    redisMock.set.mockRejectedValue(new Error('ECONNREFUSED'));
+    const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
+
+    const outcome = await handlePushEvent(project, buildFakePushPayload({ ref: 'refs/heads/main' }), {});
+
+    expect(outcome.deploymentTriggered).toBe(true);
+    expect(redisMock.del).not.toHaveBeenCalled();
+  });
+
+  it('two concurrent pushes create at most one deployment', async () => {
+    // Simulate a real NX lock: the first caller gets it, the second doesn't.
+    let held = false;
+    redisMock.set.mockImplementation(async () => {
+      if (held) return null;
+      held = true;
+      return 'OK';
+    });
+    redisMock.del.mockImplementation(async () => {
+      held = false;
+      return 1;
+    });
+    const project = buildFakeProject({ autoDeployEnabled: true, defaultBranch: 'main' });
+    const payload = buildFakePushPayload({ ref: 'refs/heads/main' });
+
+    const outcomes = await Promise.all([
+      handlePushEvent(project, payload, { githubDeliveryId: 'a' }),
+      handlePushEvent(project, payload, { githubDeliveryId: 'b' }),
+    ]);
+
+    expect(createWebhookDeployment).toHaveBeenCalledTimes(1);
+    expect(outcomes.filter((o) => o.deploymentTriggered)).toHaveLength(1);
   });
 });
 

@@ -94,6 +94,10 @@ services:
     restart: unless-stopped
     env_file:
       - ./api-server/.env
+    environment:
+      # The build-worker service below runs the build and retention workers;
+      # without this the API would start a second build worker.
+      RUN_BUILD_WORKER_IN_API: "false"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

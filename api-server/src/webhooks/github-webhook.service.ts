@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
+import { redis } from '../lib/redis';
 import { env } from '../lib/env';
 import { createWebhookDeployment, hasActiveDeployment } from '../deployments/deployment.service';
 import type { GithubPushPayload } from './github-webhook.types';
@@ -53,6 +54,17 @@ export interface WebhookDeliveryOutcome {
  * verification has passed and a matching project has been found. Deliberately
  * narrow scope: production-branch pushes only — no preview deployments, no PR
  * handling.
+ *
+ * Idempotent per (X-GitHub-Delivery, project): the WebhookDelivery row is
+ * written FIRST, as a claim, and @@unique([githubDeliveryId, projectId])
+ * makes a second insert for the same pair fail with P2002. GitHub
+ * redelivers on timeouts and lets users click "Redeliver" — without this,
+ * every redelivery of an already-handled push built the same commit again.
+ * The outcome is filled in on the claimed row afterwards. Trade-off: if
+ * this process dies between the claim and the deploy, a redelivery of that
+ * push is skipped too — the user can still redeploy by hand. A delivery
+ * with no X-GitHub-Delivery header (never seen from GitHub itself) has
+ * nothing to dedupe on and is always processed.
  */
 export async function handlePushEvent(
   project: Project,
@@ -61,24 +73,61 @@ export async function handlePushEvent(
 ): Promise<WebhookDeliveryOutcome> {
   const branch = payload.ref.startsWith(BRANCH_REF_PREFIX) ? payload.ref.slice(BRANCH_REF_PREFIX.length) : payload.ref;
 
+  let deliveryRowId: string;
+  try {
+    const claimed = await prisma.webhookDelivery.create({
+      data: {
+        projectId: project.id,
+        githubDeliveryId: meta.githubDeliveryId,
+        event: 'PUSH',
+        branch,
+        commitHash: payload.after,
+        commitMessage: payload.head_commit?.message,
+        deploymentTriggered: false,
+        rawPayload: payload,
+      },
+      select: { id: true },
+    });
+    deliveryRowId = claimed.id;
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      logger.info('Duplicate GitHub delivery ignored (already processed)', {
+        githubDeliveryId: meta.githubDeliveryId,
+        projectId: project.id,
+      });
+      return { deploymentTriggered: false, skipReason: 'Duplicate delivery (already processed)' };
+    }
+    throw err;
+  }
+
   const outcome = await decideOutcome(project, payload, branch);
 
-  await prisma.webhookDelivery.create({
+  await prisma.webhookDelivery.update({
+    where: { id: deliveryRowId },
     data: {
-      projectId: project.id,
-      githubDeliveryId: meta.githubDeliveryId,
-      event: 'PUSH',
-      branch,
-      commitHash: payload.after,
-      commitMessage: payload.head_commit?.message,
       deploymentTriggered: outcome.deploymentTriggered,
       deploymentId: outcome.deploymentId,
       skipReason: outcome.skipReason,
-      rawPayload: payload,
     },
   });
 
   return outcome;
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002';
+}
+
+// Short-lived per-project lock around "is a build already active? -> create
+// one". Without it, two pushes landing together (or two deliveries racing)
+// can both see no active deployment and both create one. 30s comfortably
+// covers the check + createWebhookDeployment (a few DB writes and one
+// BullMQ add); after that, the QUEUED row itself makes hasActiveDeployment
+// true, so the lock only has to bridge that gap.
+const DEPLOY_LOCK_TTL_MS = 30_000;
+
+function deployLockKey(projectId: string): string {
+  return `webhook:deploy-lock:${projectId}`;
 }
 
 async function decideOutcome(project: Project, payload: GithubPushPayload, branch: string): Promise<WebhookDeliveryOutcome> {
@@ -100,6 +149,36 @@ async function decideOutcome(project: Project, payload: GithubPushPayload, branc
     };
   }
 
+  // SET NX: only one caller per project gets past this line at a time. If
+  // Redis itself is unreachable, fall through without the lock — the
+  // delivery-id claim above still stops redeliveries, and the rest of
+  // createDeploymentInternal needs Redis (BullMQ) anyway.
+  let lockAcquired = false;
+  try {
+    lockAcquired = (await redis.set(deployLockKey(project.id), '1', 'PX', DEPLOY_LOCK_TTL_MS, 'NX')) === 'OK';
+    if (!lockAcquired) {
+      return { deploymentTriggered: false, skipReason: 'A deployment for this project is already being started' };
+    }
+  } catch (err) {
+    logger.error('Webhook deploy lock unavailable — continuing without it', { projectId: project.id, err });
+  }
+
+  try {
+    return await createDeploymentUnlessActive(project, payload, branch);
+  } finally {
+    if (lockAcquired) {
+      await redis.del(deployLockKey(project.id)).catch((err) => {
+        logger.error('Failed to release webhook deploy lock (expires on its own)', { projectId: project.id, err });
+      });
+    }
+  }
+}
+
+async function createDeploymentUnlessActive(
+  project: Project,
+  payload: GithubPushPayload,
+  branch: string
+): Promise<WebhookDeliveryOutcome> {
   if (await hasActiveDeployment(project.id)) {
     return { deploymentTriggered: false, skipReason: 'A deployment for this project is already in progress' };
   }

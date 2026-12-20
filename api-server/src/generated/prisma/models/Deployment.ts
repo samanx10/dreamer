@@ -63,6 +63,9 @@ export type DeploymentMinAggregateOutputType = {
   appContainerName: string | null
   appUrl: string | null
   outputPrefix: string | null
+  outputDeletedAt: Date | null
+  isPinned: boolean | null
+  promotedAt: Date | null
   errorMessage: string | null
   errorCode: string | null
   errorStep: string | null
@@ -104,6 +107,9 @@ export type DeploymentMaxAggregateOutputType = {
   appContainerName: string | null
   appUrl: string | null
   outputPrefix: string | null
+  outputDeletedAt: Date | null
+  isPinned: boolean | null
+  promotedAt: Date | null
   errorMessage: string | null
   errorCode: string | null
   errorStep: string | null
@@ -145,6 +151,9 @@ export type DeploymentCountAggregateOutputType = {
   appContainerName: number
   appUrl: number
   outputPrefix: number
+  outputDeletedAt: number
+  isPinned: number
+  promotedAt: number
   errorMessage: number
   errorCode: number
   errorStep: number
@@ -204,6 +213,9 @@ export type DeploymentMinAggregateInputType = {
   appContainerName?: true
   appUrl?: true
   outputPrefix?: true
+  outputDeletedAt?: true
+  isPinned?: true
+  promotedAt?: true
   errorMessage?: true
   errorCode?: true
   errorStep?: true
@@ -245,6 +257,9 @@ export type DeploymentMaxAggregateInputType = {
   appContainerName?: true
   appUrl?: true
   outputPrefix?: true
+  outputDeletedAt?: true
+  isPinned?: true
+  promotedAt?: true
   errorMessage?: true
   errorCode?: true
   errorStep?: true
@@ -286,6 +301,9 @@ export type DeploymentCountAggregateInputType = {
   appContainerName?: true
   appUrl?: true
   outputPrefix?: true
+  outputDeletedAt?: true
+  isPinned?: true
+  promotedAt?: true
   errorMessage?: true
   errorCode?: true
   errorStep?: true
@@ -414,6 +432,9 @@ export type DeploymentGroupByOutputType = {
   appContainerName: string | null
   appUrl: string | null
   outputPrefix: string | null
+  outputDeletedAt: Date | null
+  isPinned: boolean
+  promotedAt: Date | null
   errorMessage: string | null
   errorCode: string | null
   errorStep: string | null
@@ -478,6 +499,9 @@ export type DeploymentWhereInput = {
   appContainerName?: Prisma.StringNullableFilter<"Deployment"> | string | null
   appUrl?: Prisma.StringNullableFilter<"Deployment"> | string | null
   outputPrefix?: Prisma.StringNullableFilter<"Deployment"> | string | null
+  outputDeletedAt?: Prisma.DateTimeNullableFilter<"Deployment"> | Date | string | null
+  isPinned?: Prisma.BoolFilter<"Deployment"> | boolean
+  promotedAt?: Prisma.DateTimeNullableFilter<"Deployment"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"Deployment"> | string | null
   errorCode?: Prisma.StringNullableFilter<"Deployment"> | string | null
   errorStep?: Prisma.StringNullableFilter<"Deployment"> | string | null
@@ -524,6 +548,9 @@ export type DeploymentOrderByWithRelationInput = {
   appContainerName?: Prisma.SortOrderInput | Prisma.SortOrder
   appUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   outputPrefix?: Prisma.SortOrderInput | Prisma.SortOrder
+  outputDeletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  isPinned?: Prisma.SortOrder
+  promotedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   errorCode?: Prisma.SortOrderInput | Prisma.SortOrder
   errorStep?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -573,6 +600,9 @@ export type DeploymentWhereUniqueInput = Prisma.AtLeast<{
   appContainerName?: Prisma.StringNullableFilter<"Deployment"> | string | null
   appUrl?: Prisma.StringNullableFilter<"Deployment"> | string | null
   outputPrefix?: Prisma.StringNullableFilter<"Deployment"> | string | null
+  outputDeletedAt?: Prisma.DateTimeNullableFilter<"Deployment"> | Date | string | null
+  isPinned?: Prisma.BoolFilter<"Deployment"> | boolean
+  promotedAt?: Prisma.DateTimeNullableFilter<"Deployment"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"Deployment"> | string | null
   errorCode?: Prisma.StringNullableFilter<"Deployment"> | string | null
   errorStep?: Prisma.StringNullableFilter<"Deployment"> | string | null
@@ -619,6 +649,9 @@ export type DeploymentOrderByWithAggregationInput = {
   appContainerName?: Prisma.SortOrderInput | Prisma.SortOrder
   appUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   outputPrefix?: Prisma.SortOrderInput | Prisma.SortOrder
+  outputDeletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  isPinned?: Prisma.SortOrder
+  promotedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   errorCode?: Prisma.SortOrderInput | Prisma.SortOrder
   errorStep?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -668,6 +701,9 @@ export type DeploymentScalarWhereWithAggregatesInput = {
   appContainerName?: Prisma.StringNullableWithAggregatesFilter<"Deployment"> | string | null
   appUrl?: Prisma.StringNullableWithAggregatesFilter<"Deployment"> | string | null
   outputPrefix?: Prisma.StringNullableWithAggregatesFilter<"Deployment"> | string | null
+  outputDeletedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Deployment"> | Date | string | null
+  isPinned?: Prisma.BoolWithAggregatesFilter<"Deployment"> | boolean
+  promotedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Deployment"> | Date | string | null
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"Deployment"> | string | null
   errorCode?: Prisma.StringNullableWithAggregatesFilter<"Deployment"> | string | null
   errorStep?: Prisma.StringNullableWithAggregatesFilter<"Deployment"> | string | null
@@ -707,6 +743,9 @@ export type DeploymentCreateInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -753,6 +792,9 @@ export type DeploymentUncheckedCreateInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -795,6 +837,9 @@ export type DeploymentUpdateInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -841,6 +886,9 @@ export type DeploymentUncheckedUpdateInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -885,6 +933,9 @@ export type DeploymentCreateManyInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -924,6 +975,9 @@ export type DeploymentUpdateManyMutationInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -965,6 +1019,9 @@ export type DeploymentUncheckedUpdateManyInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1016,6 +1073,9 @@ export type DeploymentCountOrderByAggregateInput = {
   appContainerName?: Prisma.SortOrder
   appUrl?: Prisma.SortOrder
   outputPrefix?: Prisma.SortOrder
+  outputDeletedAt?: Prisma.SortOrder
+  isPinned?: Prisma.SortOrder
+  promotedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   errorCode?: Prisma.SortOrder
   errorStep?: Prisma.SortOrder
@@ -1065,6 +1125,9 @@ export type DeploymentMaxOrderByAggregateInput = {
   appContainerName?: Prisma.SortOrder
   appUrl?: Prisma.SortOrder
   outputPrefix?: Prisma.SortOrder
+  outputDeletedAt?: Prisma.SortOrder
+  isPinned?: Prisma.SortOrder
+  promotedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   errorCode?: Prisma.SortOrder
   errorStep?: Prisma.SortOrder
@@ -1106,6 +1169,9 @@ export type DeploymentMinOrderByAggregateInput = {
   appContainerName?: Prisma.SortOrder
   appUrl?: Prisma.SortOrder
   outputPrefix?: Prisma.SortOrder
+  outputDeletedAt?: Prisma.SortOrder
+  isPinned?: Prisma.SortOrder
+  promotedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   errorCode?: Prisma.SortOrder
   errorStep?: Prisma.SortOrder
@@ -1308,6 +1374,9 @@ export type DeploymentCreateWithoutDeployedByInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1352,6 +1421,9 @@ export type DeploymentUncheckedCreateWithoutDeployedByInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1425,6 +1497,9 @@ export type DeploymentScalarWhereInput = {
   appContainerName?: Prisma.StringNullableFilter<"Deployment"> | string | null
   appUrl?: Prisma.StringNullableFilter<"Deployment"> | string | null
   outputPrefix?: Prisma.StringNullableFilter<"Deployment"> | string | null
+  outputDeletedAt?: Prisma.DateTimeNullableFilter<"Deployment"> | Date | string | null
+  isPinned?: Prisma.BoolFilter<"Deployment"> | boolean
+  promotedAt?: Prisma.DateTimeNullableFilter<"Deployment"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"Deployment"> | string | null
   errorCode?: Prisma.StringNullableFilter<"Deployment"> | string | null
   errorStep?: Prisma.StringNullableFilter<"Deployment"> | string | null
@@ -1464,6 +1539,9 @@ export type DeploymentCreateWithoutProjectInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1508,6 +1586,9 @@ export type DeploymentUncheckedCreateWithoutProjectInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1576,6 +1657,9 @@ export type DeploymentCreateWithoutStateTransitionsInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1621,6 +1705,9 @@ export type DeploymentUncheckedCreateWithoutStateTransitionsInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1678,6 +1765,9 @@ export type DeploymentUpdateWithoutStateTransitionsInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1723,6 +1813,9 @@ export type DeploymentUncheckedUpdateWithoutStateTransitionsInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1764,6 +1857,9 @@ export type DeploymentCreateWithoutLogsInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1809,6 +1905,9 @@ export type DeploymentUncheckedCreateWithoutLogsInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1866,6 +1965,9 @@ export type DeploymentUpdateWithoutLogsInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1911,6 +2013,9 @@ export type DeploymentUncheckedUpdateWithoutLogsInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1952,6 +2057,9 @@ export type DeploymentCreateWithoutEnvSnapshotInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -1997,6 +2105,9 @@ export type DeploymentUncheckedCreateWithoutEnvSnapshotInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -2054,6 +2165,9 @@ export type DeploymentUpdateWithoutEnvSnapshotInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2099,6 +2213,9 @@ export type DeploymentUncheckedUpdateWithoutEnvSnapshotInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2141,6 +2258,9 @@ export type DeploymentCreateManyDeployedByInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -2180,6 +2300,9 @@ export type DeploymentUpdateWithoutDeployedByInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2224,6 +2347,9 @@ export type DeploymentUncheckedUpdateWithoutDeployedByInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2267,6 +2393,9 @@ export type DeploymentUncheckedUpdateManyWithoutDeployedByInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2307,6 +2436,9 @@ export type DeploymentCreateManyProjectInput = {
   appContainerName?: string | null
   appUrl?: string | null
   outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
   errorMessage?: string | null
   errorCode?: string | null
   errorStep?: string | null
@@ -2346,6 +2478,9 @@ export type DeploymentUpdateWithoutProjectInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2390,6 +2525,9 @@ export type DeploymentUncheckedUpdateWithoutProjectInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2433,6 +2571,9 @@ export type DeploymentUncheckedUpdateManyWithoutProjectInput = {
   appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2523,6 +2664,9 @@ export type DeploymentSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   appContainerName?: boolean
   appUrl?: boolean
   outputPrefix?: boolean
+  outputDeletedAt?: boolean
+  isPinned?: boolean
+  promotedAt?: boolean
   errorMessage?: boolean
   errorCode?: boolean
   errorStep?: boolean
@@ -2570,6 +2714,9 @@ export type DeploymentSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   appContainerName?: boolean
   appUrl?: boolean
   outputPrefix?: boolean
+  outputDeletedAt?: boolean
+  isPinned?: boolean
+  promotedAt?: boolean
   errorMessage?: boolean
   errorCode?: boolean
   errorStep?: boolean
@@ -2613,6 +2760,9 @@ export type DeploymentSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   appContainerName?: boolean
   appUrl?: boolean
   outputPrefix?: boolean
+  outputDeletedAt?: boolean
+  isPinned?: boolean
+  promotedAt?: boolean
   errorMessage?: boolean
   errorCode?: boolean
   errorStep?: boolean
@@ -2656,6 +2806,9 @@ export type DeploymentSelectScalar = {
   appContainerName?: boolean
   appUrl?: boolean
   outputPrefix?: boolean
+  outputDeletedAt?: boolean
+  isPinned?: boolean
+  promotedAt?: boolean
   errorMessage?: boolean
   errorCode?: boolean
   errorStep?: boolean
@@ -2676,7 +2829,7 @@ export type DeploymentSelectScalar = {
   updatedAt?: boolean
 }
 
-export type DeploymentOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "slug" | "status" | "cancelRequested" | "type" | "framework" | "environment" | "branch" | "commitHash" | "commitMessage" | "commitAuthor" | "deployedById" | "url" | "buildContainerId" | "imageUri" | "appContainerId" | "appContainerName" | "appUrl" | "outputPrefix" | "errorMessage" | "errorCode" | "errorStep" | "buildDurationMs" | "uploadedFileCount" | "imageSizeBytes" | "lastRequestAt" | "sleepCount" | "totalSleepMs" | "triggeredBy" | "webhookDeliveryId" | "queuedAt" | "buildStartedAt" | "buildFinishedAt" | "deployedAt" | "stoppedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["deployment"]>
+export type DeploymentOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "slug" | "status" | "cancelRequested" | "type" | "framework" | "environment" | "branch" | "commitHash" | "commitMessage" | "commitAuthor" | "deployedById" | "url" | "buildContainerId" | "imageUri" | "appContainerId" | "appContainerName" | "appUrl" | "outputPrefix" | "outputDeletedAt" | "isPinned" | "promotedAt" | "errorMessage" | "errorCode" | "errorStep" | "buildDurationMs" | "uploadedFileCount" | "imageSizeBytes" | "lastRequestAt" | "sleepCount" | "totalSleepMs" | "triggeredBy" | "webhookDeliveryId" | "queuedAt" | "buildStartedAt" | "buildFinishedAt" | "deployedAt" | "stoppedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["deployment"]>
 export type DeploymentInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   deployedBy?: boolean | Prisma.Deployment$deployedByArgs<ExtArgs>
@@ -2724,6 +2877,9 @@ export type $DeploymentPayload<ExtArgs extends runtime.Types.Extensions.Internal
     appContainerName: string | null
     appUrl: string | null
     outputPrefix: string | null
+    outputDeletedAt: Date | null
+    isPinned: boolean
+    promotedAt: Date | null
     errorMessage: string | null
     errorCode: string | null
     errorStep: string | null
@@ -3190,6 +3346,9 @@ export interface DeploymentFieldRefs {
   readonly appContainerName: Prisma.FieldRef<"Deployment", 'String'>
   readonly appUrl: Prisma.FieldRef<"Deployment", 'String'>
   readonly outputPrefix: Prisma.FieldRef<"Deployment", 'String'>
+  readonly outputDeletedAt: Prisma.FieldRef<"Deployment", 'DateTime'>
+  readonly isPinned: Prisma.FieldRef<"Deployment", 'Boolean'>
+  readonly promotedAt: Prisma.FieldRef<"Deployment", 'DateTime'>
   readonly errorMessage: Prisma.FieldRef<"Deployment", 'String'>
   readonly errorCode: Prisma.FieldRef<"Deployment", 'String'>
   readonly errorStep: Prisma.FieldRef<"Deployment", 'String'>

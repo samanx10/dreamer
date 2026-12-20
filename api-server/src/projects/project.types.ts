@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { branchNameSchema } from '../lib/git-refs';
 import { FRAMEWORK_PRESETS, type FrameworkPresetId } from '../build-config';
 import type { DeploymentType, Framework } from '../generated/prisma/client';
 
@@ -18,7 +19,7 @@ export const createProjectSchema = z.object({
     repositoryId: z.number().int().positive().optional(),
     // Defaults to 'main' in the service layer, not here — keeping the
     // default in one place so a zod .default() and the service can't drift.
-    defaultBranch: z.string().min(1).max(255).trim().optional(),
+    defaultBranch: branchNameSchema.optional(),
     description: z.string().max(500).trim().optional(),
     isPrivate: z.boolean().optional(),
     // Set by the wizard after framework detection. All optional: requests
@@ -39,7 +40,7 @@ export const updateProjectSchema = z.object({
   body: z.object({
     name: z.string().min(1).max(255).trim().optional(),
     description: z.string().max(500).trim().optional(),
-    defaultBranch: z.string().min(1).max(255).trim().optional(),
+    defaultBranch: branchNameSchema.optional(),
     buildCommand: z.string().max(500).trim().optional(),
     installCommand: z.string().max(500).trim().optional(),
     outputDirectory: z.string().max(255).trim().optional(),

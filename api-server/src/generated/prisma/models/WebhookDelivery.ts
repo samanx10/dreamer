@@ -255,6 +255,7 @@ export type WebhookDeliveryOrderByWithRelationInput = {
 
 export type WebhookDeliveryWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  githubDeliveryId_projectId?: Prisma.WebhookDeliveryGithubDeliveryIdProjectIdCompoundUniqueInput
   AND?: Prisma.WebhookDeliveryWhereInput | Prisma.WebhookDeliveryWhereInput[]
   OR?: Prisma.WebhookDeliveryWhereInput[]
   NOT?: Prisma.WebhookDeliveryWhereInput | Prisma.WebhookDeliveryWhereInput[]
@@ -270,7 +271,7 @@ export type WebhookDeliveryWhereUniqueInput = Prisma.AtLeast<{
   rawPayload?: Prisma.JsonNullableFilter<"WebhookDelivery">
   receivedAt?: Prisma.DateTimeFilter<"WebhookDelivery"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
-}, "id">
+}, "id" | "githubDeliveryId_projectId">
 
 export type WebhookDeliveryOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -420,6 +421,11 @@ export type WebhookDeliveryListRelationFilter = {
 
 export type WebhookDeliveryOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
+}
+
+export type WebhookDeliveryGithubDeliveryIdProjectIdCompoundUniqueInput = {
+  githubDeliveryId: string
+  projectId: string
 }
 
 export type WebhookDeliveryCountOrderByAggregateInput = {

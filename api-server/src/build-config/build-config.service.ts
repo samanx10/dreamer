@@ -22,19 +22,24 @@ export async function resolveDetectedBuildConfig(
   const rootEntries = await listRepoDirectory(accessToken, repoFullName, rootDirectory, branch);
   const rootFiles = rootEntries.filter((entry) => entry.type === 'file').map((entry) => entry.name);
 
-  const packageJson = rootFiles.includes('package.json')
-    ? ((await fetchPackageJson(accessToken, repoFullName, rootDirectory, branch)) as PackageJsonShape | null)
-    : null;
-
+  // Once the listing is known, package.json and next.config.* are
+  // independent reads — fetch them in parallel (one GitHub round trip of
+  // latency instead of two). Whether each is fetched at all is decided from
+  // the listing alone.
   const nextConfigFilename = needsNextConfigSource(rootFiles);
-  const nextConfigSource = nextConfigFilename
-    ? await fetchRepoFile(
-        accessToken,
-        repoFullName,
-        rootDirectory ? `${rootDirectory}/${nextConfigFilename}` : nextConfigFilename,
-        branch
-      )
-    : null;
+  const [packageJson, nextConfigSource] = await Promise.all([
+    rootFiles.includes('package.json')
+      ? (fetchPackageJson(accessToken, repoFullName, rootDirectory, branch) as Promise<PackageJsonShape | null>)
+      : Promise.resolve(null),
+    nextConfigFilename
+      ? fetchRepoFile(
+          accessToken,
+          repoFullName,
+          rootDirectory ? `${rootDirectory}/${nextConfigFilename}` : nextConfigFilename,
+          branch
+        )
+      : Promise.resolve(null),
+  ]);
 
   const { preset, matchedOn } = detectFramework(
     { rootFiles, packageJson },

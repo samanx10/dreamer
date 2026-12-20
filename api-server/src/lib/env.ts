@@ -43,6 +43,13 @@ const envSchema = z.object({
   // REDIS_URL.
   REDIS_BUILDER_URL: z.string().min(1).optional(),
 
+  // Whether src/index.ts also runs the BullMQ build worker in-process.
+  // Default true keeps a single-process setup working. docker-compose.yml and
+  // docker-compose.local.yml set it to "false" on api-server because their
+  // separate `build-worker` service (`npm run worker`) consumes the same queue
+  // — with both on, the effective build concurrency doubles.
+  RUN_BUILD_WORKER_IN_API: z.stringbool().default(true),
+
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
@@ -67,7 +74,7 @@ const envSchema = z.object({
   // Informational to api-server itself (nginx enforces it; the Express route
   // is mounted either way) — surfaced in Settings so the dashboard can show
   // whether push-deploy is reachable from the internet right now.
-  ENABLE_PUSH_DEPLOY: z.coerce.boolean().default(false),
+  ENABLE_PUSH_DEPLOY: z.stringbool().default(false),
 
   // ── S3-compatible storage — MinIO (bundled in docker-compose.yml).
   // @aws-sdk/client-s3 is still the client because MinIO speaks the S3
@@ -82,7 +89,7 @@ const envSchema = z.object({
   S3_ENDPOINT_URL: z.string().min(1, 'S3_ENDPOINT_URL is required — point this at your MinIO endpoint, e.g. http://minio:9000'),
   // MinIO only supports path-style bucket addressing (`host/bucket/key`),
   // not virtual-hosted-style (`bucket.host/key`) — this must be true here.
-  S3_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+  S3_FORCE_PATH_STYLE: z.stringbool().default(true),
 
   // Custom domains. Same value reverse-proxy's BASE_DOMAIN env gets — needed
   // to build the CNAME target handed back in DNS instructions and to reject

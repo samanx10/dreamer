@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { logger } from '../lib/logger';
-import { verifyGithubSignature, findProjectsForPush, handlePushEvent } from './github-webhook.service';
+import { verifyGithubSignature } from './github-webhook.service';
+import { enqueueGithubWebhook } from './webhook.queue';
 import { githubPushPayloadSchema } from './github-webhook.types';
 
 /**
@@ -16,6 +17,9 @@ import { githubPushPayloadSchema } from './github-webhook.types';
  * Always returns fast and 2xx once a delivery is verified, even for events
  * this handler ignores — 4xx/5xx on well-formed, correctly-signed deliveries
  * trains GitHub to mark the hook unhealthy and eventually stop delivering.
+ * `push` is answered 202 as soon as it's verified, parsed and enqueued — the
+ * project lookup, delivery claim and deploy happen in webhook.worker.ts, so
+ * the response never races GitHub's 10-second delivery timeout.
  */
 export async function githubWebhookHandler(req: Request, res: Response) {
   const rawBody = req.rawBody;
@@ -59,21 +63,21 @@ async function handlePush(req: Request, res: Response, deliveryId: string | unde
     return res.status(400).json({ error: 'Malformed push payload', code: 'WEBHOOK_BAD_PAYLOAD' });
   }
 
-  const { repository } = parsed.data;
-  const projects = await findProjectsForPush(repository.id);
-
-  if (projects.length === 0) {
-    // Valid, correctly-signed delivery for a repo with no matching Project —
-    // not an error, nothing to do.
-    return res.status(200).json({ received: true, ignored: true, reason: 'No project linked to this repository' });
+  try {
+    await enqueueGithubWebhook({
+      deliveryId,
+      event: 'push',
+      payload: parsed.data,
+      receivedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    // Queue (Redis) unreachable. Processing inline wouldn't help — creating
+    // the deployment enqueues a build on the same Redis. A 5xx shows up as a
+    // failed delivery in GitHub's UI, where it can be redelivered once Redis
+    // is back (the delivery claim keeps that safe).
+    logger.error('Failed to enqueue GitHub push delivery', { deliveryId, err });
+    return res.status(503).json({ error: 'Webhook queue unavailable', code: 'WEBHOOK_ENQUEUE_FAILED' });
   }
 
-  // Usually exactly one match; more than one only when the same repo was
-  // imported into multiple projects (see findProjectsForPush) — every match
-  // is evaluated independently rather than only the first one found.
-  const outcomes = await Promise.all(
-    projects.map((project) => handlePushEvent(project, parsed.data, { githubDeliveryId: deliveryId }))
-  );
-
-  return res.status(200).json({ received: true, outcomes });
+  return res.status(202).json({ received: true, queued: true });
 }

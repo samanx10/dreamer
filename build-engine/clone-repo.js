@@ -1,8 +1,9 @@
-const { exec } = require('child_process')
+const { spawn } = require('child_process')
 const os = require('os')
 const path = require('path')
 const fs = require('fs')
 const { publishLog, publishStatus } = require('./redis')
+const { isValidBranchName, isValidCommitHash } = require('./git-refs')
 
 const GIT_REPOSITORY_URL = process.env.GIT_REPOSITORY_URL
 const BRANCH = process.env.BRANCH || 'main'
@@ -38,34 +39,68 @@ function scrubNetrc() {
 }
 
 
-const targetPath = '/home/app/output'
+/**
+ * Runs git with an argv ARRAY — no shell, so BRANCH / COMMIT_HASH /
+ * GIT_REPOSITORY_URL can never be read as shell syntax. stderr streams to
+ * the deployment log; resolves with git's exit code (-1 if git couldn't
+ * start), never rejects.
+ */
+function runGit(args, { captureStdout = false, logStderr = true } = {}) {
+    return new Promise((resolve) => {
+        const p = spawn('git', args, { stdio: ['ignore', captureStdout ? 'pipe' : 'ignore', 'pipe'] })
+        let stdout = ''
+        let settled = false
+        const finish = (code) => {
+            if (settled) return
+            settled = true
+            resolve({ code, stdout })
+        }
 
-function runClone() {
-    if (!GIT_REPOSITORY_URL) {
-        return Promise.reject(new Error(
-            'GIT_REPOSITORY_URL is not set — pass it as an env var (e.g. docker run -e GIT_REPOSITORY_URL=<url> ...)'
-        ))
-    }
-
-    return new Promise((resolve, reject) => {
-        const p = exec(`git clone --branch "${BRANCH}" --single-branch "${GIT_REPOSITORY_URL}" "${targetPath}"`)
-
+        if (captureStdout) p.stdout.on('data', (data) => (stdout += data.toString()))
         // Safe to publish verbatim — credentials come from ~/.netrc, never
         // the command line or URL, so git's output can't contain the token.
-        p.stderr.on('data', (data) => publishLog(data.toString(), 'WARN', 'platform'))
-
-        p.on('close', (code) => {
-            if (code === 0) {
-                resolve()
-            } else {
-                // GitHub returns the same 404 for "doesn't exist" and "no
-                // access" — this message can't tell those apart either.
-                reject(new Error(
-                    `git clone exited with code ${code} — check the repository URL and branch, and (for private repos) that your GitHub connection still has access`
-                ))
-            }
+        p.stderr.on('data', (data) => {
+            if (logStderr) publishLog(data.toString(), 'WARN', 'platform')
         })
+        p.on('error', (err) => {
+            publishLog(`Failed to run git: ${err.message}`, 'ERROR', 'platform')
+            finish(-1)
+        })
+        p.on('close', (code) => finish(code))
     })
+}
+
+/** Tags an error so script.js reports it as errorStep 'clone' / errorCode CLONE_FAILED. */
+function cloneError(message) {
+    const error = new Error(message)
+    error.step = 'clone'
+    error.errorCode = 'CLONE_FAILED'
+    return error
+}
+
+const targetPath = '/home/app/output'
+
+async function runClone() {
+    if (!GIT_REPOSITORY_URL) {
+        throw cloneError(
+            'GIT_REPOSITORY_URL is not set — pass it as an env var (e.g. docker run -e GIT_REPOSITORY_URL=<url> ...)'
+        )
+    }
+    if (!isValidBranchName(BRANCH)) {
+        throw cloneError(`Refusing to clone: "${BRANCH}" is not a valid branch name`)
+    }
+
+    // `--` ends option parsing, so even a URL starting with `-` is taken as
+    // the repository argument, never as a git option.
+    const { code } = await runGit(['clone', '--branch', BRANCH, '--single-branch', '--', GIT_REPOSITORY_URL, targetPath])
+
+    if (code !== 0) {
+        // GitHub returns the same 404 for "doesn't exist" and "no
+        // access" — this message can't tell those apart either.
+        throw cloneError(
+            `git clone exited with code ${code} — check the repository URL and branch, and (for private repos) that your GitHub connection still has access`
+        )
+    }
 }
 
 /**
@@ -73,40 +108,32 @@ function runClone() {
  * any previously-deployed commit stays checkoutable unless it was removed
  * from the branch's history by a force-push/rebase.
  */
-function runCheckoutIfPinned() {
-    if (!COMMIT_HASH) return Promise.resolve()
+async function runCheckoutIfPinned() {
+    if (!COMMIT_HASH) return
+    if (!isValidCommitHash(COMMIT_HASH)) {
+        throw cloneError(`Refusing to check out "${COMMIT_HASH}" — not a valid commit hash`)
+    }
 
-    return new Promise((resolve, reject) => {
-        const p = exec(`git -C "${targetPath}" checkout "${COMMIT_HASH}"`)
-        p.stderr.on('data', (data) => publishLog(data.toString(), 'WARN', 'platform'))
-
-        p.on('close', (code) => {
-            if (code === 0) {
-                resolve()
-            } else {
-                reject(new Error(
-                    `Could not check out commit ${COMMIT_HASH} on branch "${BRANCH}" — it may no longer be reachable on this branch (e.g. a force-push or rebase since this rollback target was originally deployed)`
-                ))
-            }
-        })
-    })
+    const { code } = await runGit(['-C', targetPath, 'checkout', COMMIT_HASH])
+    if (code !== 0) {
+        throw cloneError(
+            `Could not check out commit ${COMMIT_HASH} on branch "${BRANCH}" — it may no longer be reachable on this branch (e.g. a force-push or rebase since this rollback target was originally deployed)`
+        )
+    }
 }
 
 /**
  * Best-effort — a missing commit hash must never fail a build. %x1f is the
  * delimiter because commit messages can legally contain ':' or '|'.
  */
-function getCommitInfo() {
-    return new Promise((resolve) => {
-        const p = exec(`git -C "${targetPath}" log -1 --format="%H%x1f%s%x1f%an"`)
-        let out = ''
-        p.stdout.on('data', (data) => (out += data.toString()))
-        p.on('close', (code) => {
-            if (code !== 0) return resolve(null)
-            const [hash, message, author] = out.trim().split('\x1f')
-            resolve(hash ? { hash, message, author } : null)
-        })
+async function getCommitInfo() {
+    const { code, stdout } = await runGit(['-C', targetPath, 'log', '-1', '--format=%H%x1f%s%x1f%an'], {
+        captureStdout: true,
+        logStderr: false,
     })
+    if (code !== 0) return null
+    const [hash, message, author] = stdout.trim().split('\x1f')
+    return hash ? { hash, message, author } : null
 }
 
 /**

@@ -9,6 +9,7 @@ const WEBHOOK_SECRET = 'test-webhook-secret-value';
 
 const findProjectsForPush = vi.fn();
 const handlePushEvent = vi.fn();
+const enqueueGithubWebhook = vi.fn();
 
 vi.mock('@api/webhooks/github-webhook.service', async () => {
   const actual = await vi.importActual<typeof import('@api/webhooks/github-webhook.service')>(
@@ -20,6 +21,9 @@ vi.mock('@api/webhooks/github-webhook.service', async () => {
     handlePushEvent,
   };
 });
+// Push deliveries are only enqueued by the controller now; the processing
+// itself is covered by webhook-processor.test.ts.
+vi.mock('@api/webhooks/webhook.queue', () => ({ enqueueGithubWebhook }));
 vi.mock('@api/lib/prisma', () => ({ prisma: {} }));
 vi.mock('@api/deployments/deployment.service', () => ({
   createWebhookDeployment: vi.fn(),
@@ -27,6 +31,7 @@ vi.mock('@api/deployments/deployment.service', () => ({
 }));
 
 const { githubWebhookRouter } = await import('@api/webhooks/github-webhook.routes');
+const { githubPushPayloadSchema } = await import('@api/webhooks/github-webhook.types');
 const { errorHandlerMiddleware } = await import('@api/middleware/error-handler.middleware');
 const { requestContextMiddleware } = await import('@api/middleware/request-context.middleware');
 
@@ -63,6 +68,7 @@ function postWebhook(app: express.Express, event: string, payload: unknown, opts
 
 beforeEach(() => {
   vi.clearAllMocks();
+  enqueueGithubWebhook.mockResolvedValue(undefined);
 });
 
 describe('POST /api/webhooks/github — signature verification', () => {
@@ -109,39 +115,52 @@ describe('POST /api/webhooks/github — event routing', () => {
     expect(handlePushEvent).not.toHaveBeenCalled();
   });
 
-  it('push: valid payload is parsed, matching projects are resolved, and outcomes are returned', async () => {
-    findProjectsForPush.mockResolvedValue([{ id: 'project-1', userId: 'user-1' }]);
-    handlePushEvent.mockResolvedValue({ deploymentTriggered: true, deploymentId: 'deployment-1' });
-
+  it('push: valid payload is enqueued with the delivery id and answered 202, with no DB work in the request', async () => {
     const app = buildTestApp();
     const payload = buildFakePushPayload();
     const res = await postWebhook(app, 'push', payload);
 
-    expect(res.status).toBe(200);
-    expect(res.body.received).toBe(true);
-    expect(res.body.outcomes).toEqual([{ deploymentTriggered: true, deploymentId: 'deployment-1' }]);
-    expect(findProjectsForPush).toHaveBeenCalledWith(payload.repository.id);
+    expect(res.status).toBe(202);
+    expect(res.body).toEqual({ received: true, queued: true });
+    expect(enqueueGithubWebhook).toHaveBeenCalledTimes(1);
+    expect(enqueueGithubWebhook).toHaveBeenCalledWith({
+      deliveryId: 'test-delivery-id',
+      event: 'push',
+      payload: githubPushPayloadSchema.parse(payload),
+      receivedAt: expect.any(String),
+    });
+    expect(findProjectsForPush).not.toHaveBeenCalled();
+    expect(handlePushEvent).not.toHaveBeenCalled();
   });
 
-  it('push: malformed payload returns 400', async () => {
+  it('push: only the parsed essentials are enqueued (unknown payload fields are stripped)', async () => {
+    const app = buildTestApp();
+    const payload = { ...buildFakePushPayload(), commits: [{ id: 'x', message: 'big' }], compare: 'https://example' };
+    await postWebhook(app, 'push', payload);
+
+    const job = enqueueGithubWebhook.mock.calls[0][0];
+    expect(job.payload).not.toHaveProperty('commits');
+    expect(job.payload).not.toHaveProperty('compare');
+  });
+
+  it('push: a queue failure answers 503 so the delivery shows as failed in GitHub (redeliverable)', async () => {
+    enqueueGithubWebhook.mockRejectedValue(new Error('Redis down'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = buildTestApp();
+    const res = await postWebhook(app, 'push', buildFakePushPayload());
+
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('WEBHOOK_ENQUEUE_FAILED');
+    errorSpy.mockRestore();
+  });
+
+  it('push: malformed payload returns 400, never reaches the queue', async () => {
     const app = buildTestApp();
     const res = await postWebhook(app, 'push', { ref: 'refs/heads/main' });
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('WEBHOOK_BAD_PAYLOAD');
-    expect(findProjectsForPush).not.toHaveBeenCalled();
-  });
-
-  it('push: no matching project returns 200 ignored', async () => {
-    findProjectsForPush.mockResolvedValue([]);
-    const app = buildTestApp();
-    const res = await postWebhook(app, 'push', buildFakePushPayload());
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(
-      expect.objectContaining({ received: true, ignored: true, reason: 'No project linked to this repository' })
-    );
-    expect(handlePushEvent).not.toHaveBeenCalled();
+    expect(enqueueGithubWebhook).not.toHaveBeenCalled();
   });
 
   it('an unrecognized event type is acknowledged 200 (ignored)', async () => {

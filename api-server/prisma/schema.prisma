@@ -17,7 +17,8 @@ enum DeploymentStatus {
   BUILDING    // ECS task is running: git clone + npm install + npm build
   UPLOADING   // (Static only) Syncing dist/ to S3
   STARTING    // (Dynamic only) ECS service created, container starting, health check pending
-  RUNNING     // App is live and responding
+  RUNNING     // App is live and responding — the project's CURRENT deployment (project.activeDeploymentId)
+  READY       // Built successfully, output still exists, not current. Promote/rollback switches READY <-> RUNNING without a rebuild (STATIC only here — DYNAMIC replaces its one container in place).
   SLEEPING    // (Dynamic only) ECS service scaled to desiredCount=0
   WAKING      // (Dynamic only) ECS service scaling back up, wake proxy is holding requests
   STOPPED     // Manually stopped by user or replaced by newer deployment
@@ -263,9 +264,14 @@ model Deployment {
   buildContainerId   String?         // build task, BOTH types — the container that ran clone+install+build (and, for DYNAMIC, its own `docker build`). Exits on its own once the build finishes; only live during BUILDING.
   imageUri           String?         // local Docker image tag for DYNAMIC apps — set once the build container's `docker build` step finishes, read by deployDynamicApp() to `docker run` it.
   appContainerId     String?         // DYNAMIC only — the running app container's id.
-  appContainerName   String?         // DYNAMIC only — container name, `dreamer-app-{project.slug}`. One container per PROJECT (not per deployment) — a redeploy replaces this same container, same "latest deploy wins" model STATIC's shared outputPrefix already uses.
+  appContainerName   String?         // DYNAMIC only — container name, `dreamer-app-{project.slug}`. One container per PROJECT (not per deployment) — a redeploy replaces this same container, "latest deploy wins" (STATIC outputs are per deployment now; DYNAMIC is not).
   appUrl             String?         // DYNAMIC only — http://{appContainerName}:3000, reached container-to-container over the `dreamer-local` Docker network. This is reverse-proxy's actual proxy target for this deployment; NOT the same as the public `url` field above (that's the {slug}.{BASE_DOMAIN} address end users type in).
-  outputPrefix       String?         // for static: "__outputs/{slug}/" — MinIO object key prefix
+  outputPrefix       String?         // for static: "__outputs/{project.slug}/{deployment.id}/" — one immutable MinIO folder per deployment. Pre-P2 rows keep the shared "__outputs/{slug}/".
+
+  // Immutable outputs (mirrored from apps/api-server; no retention job here yet)
+  outputDeletedAt    DateTime?       @db.Timestamptz   // output gone (legacy shared prefix stopped, or a DYNAMIC container replaced); only a rebuild can bring it back
+  isPinned           Boolean         @default(false)
+  promotedAt         DateTime?       @db.Timestamptz   // last time promote/rollback made this deployment current
 
   // Error tracking
   errorMessage     String?           @db.Text
@@ -445,7 +451,7 @@ model WebhookDelivery {
   projectId       String   @db.Uuid
   project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   
-  githubDeliveryId String? @db.VarChar(255)   // X-GitHub-Delivery header
+  githubDeliveryId String? @db.VarChar(255)   // X-GitHub-Delivery header — unique per project, see @@unique below
   event           WebhookEvent
   branch          String   @db.VarChar(255)
   commitHash      String?  @db.VarChar(40)
@@ -461,6 +467,12 @@ model WebhookDelivery {
   receivedAt      DateTime @default(now()) @db.Timestamptz
 
   @@index([projectId, receivedAt(sort: Desc)])
+  // Webhook idempotency: one row per (delivery, project). A GitHub
+  // redelivery of the same push hits this constraint (P2002) and is skipped
+  // — see github-webhook.service.ts's handlePushEvent. Per project, not
+  // global, because one delivery fans out to every project that imported
+  // the repo. NULL delivery ids never collide (Postgres treats NULLs as distinct).
+  @@unique([githubDeliveryId, projectId])
 }
 
 

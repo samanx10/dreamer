@@ -1,15 +1,17 @@
 import { z } from 'zod';
+import { branchNameSchema } from '../lib/git-refs';
 import type { Deployment, DeploymentLog, DeploymentStateTransition } from '../generated/prisma/client';
 
 export const createDeploymentSchema = z.object({
   params: z.object({ projectId: z.uuid() }),
   body: z.object({
-    branch: z.string().min(1).max(255).trim().optional(),
+    branch: branchNameSchema.optional(),
   }),
 });
 
+// Must list every DeploymentStatus the API can return (the list filter).
 const DEPLOYMENT_STATUS_VALUES = [
-  'QUEUED', 'BUILDING', 'UPLOADING', 'STARTING', 'RUNNING',
+  'QUEUED', 'LAUNCHING', 'BUILDING', 'UPLOADING', 'STARTING', 'RUNNING', 'READY',
   'SLEEPING', 'WAKING', 'STOPPED', 'FAILED', 'CANCELLED', 'ERROR',
 ] as const;
 
@@ -30,6 +32,13 @@ export const deploymentIdParamSchema = z.object({
   params: z.object({ deploymentId: z.uuid() }),
 });
 
+export const updateDeploymentSchema = z.object({
+  params: z.object({ deploymentId: z.uuid() }),
+  body: z.object({
+    isPinned: z.boolean(),
+  }),
+});
+
 export const listDeploymentLogsSchema = z.object({
   params: z.object({ deploymentId: z.uuid() }),
   query: z.object({
@@ -40,6 +49,15 @@ export const listDeploymentLogsSchema = z.object({
 
 export type CreateDeploymentInput = z.infer<typeof createDeploymentSchema>['body'];
 export type ListDeploymentsQuery = z.infer<typeof listDeploymentsQuerySchema>['query'];
+export type UpdateDeploymentInput = z.infer<typeof updateDeploymentSchema>['body'];
+
+/**
+ * How POST /rollback was carried out:
+ *   instant — the target's output still existed; the live pointer was switched, nothing was built
+ *   rebuild — the target's commit is being rebuilt as a new deployment (it starts QUEUED)
+ * POST /promote is always instant.
+ */
+export type RollbackMode = 'instant' | 'rebuild';
 
 export interface PublicDeployment {
   id: string;
@@ -68,6 +86,14 @@ export interface PublicDeployment {
   deployedAt: Date | null;
   stoppedAt: Date | null;
   createdAt: Date;
+  /** Retention never deletes a pinned deployment's output. */
+  isPinned: boolean;
+  /** Set once retention deleted this deployment's output; it can then only be rebuilt. */
+  outputDeletedAt: Date | null;
+  /** Last time promote/rollback made this deployment current. */
+  promotedAt: Date | null;
+  /** true when POST /rollback (or /promote for a READY row) would switch to this deployment without a rebuild. */
+  instantRollbackAvailable: boolean;
 }
 
 export interface PublicStateTransition {
