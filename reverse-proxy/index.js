@@ -1,8 +1,10 @@
 const express = require('express')
 const httpProxy = require('http-proxy')
-const { resolveRoute } = require('./deployment-lookup')
+const { resolveRoute, startPoolWarmer, startRouteInvalidation } = require('./deployment-lookup')
 const { recordRequest, startFlushLoop, stopFlushLoop } = require('./metrics-recorder')
 const { rewriteStaticUrl } = require('./spa-rewrite')
+const { staticTarget } = require('./static-target')
+const { createUpstreamAgents, agentFor, stripHopByHopHeaders } = require('./upstream-agents')
 const app = express()
 
 const PORT = process.env.PORT || 9000
@@ -10,6 +12,11 @@ const BASE_PATH = process.env.BASE_PATH
 const BASE_DOMAIN = process.env.BASE_DOMAIN || 'singularitydev.xyz'
 
 const proxy = httpProxy.createProxy()
+
+// Keep-alive upstream connections (UPSTREAM_* env vars) — see
+// upstream-agents.js for why and for the header handling below.
+const upstreamAgents = createUpstreamAgents()
+proxy.on('proxyReq', stripHopByHopHeaders)
 
 // Exactly one hop of trust (nginx) so req.ip resolves to the real client
 // address instead of the proxy's.
@@ -53,15 +60,22 @@ app.use(async (req, res) => {
             return
         }
 
-        proxy.web(req, res, { target: route.appUrl, changeOrigin: true })
+        proxy.web(req, res, {
+            target: route.appUrl,
+            changeOrigin: true,
+            agent: agentFor(route.appUrl, upstreamAgents),
+        })
         return
     }
 
     // Keyed by route.slug, never hostname — a custom domain's hostname has
-    // no relationship to the project slug at all.
-    const resolvesTo = `${BASE_PATH}/${route.slug}`
+    // no relationship to the project slug at all. Each deployment has its own
+    // folder (route.outputPrefix, "__outputs/{slug}/{deploymentId}/"); rows
+    // from before that keep "__outputs/{slug}/" and resolve to the old
+    // target. See static-target.js.
+    const resolvesTo = staticTarget(BASE_PATH, route.slug, route.outputPrefix)
     req.url = rewriteStaticUrl(req.method, req.url)
-    proxy.web(req, res, { target: resolvesTo, changeOrigin: true })
+    proxy.web(req, res, { target: resolvesTo, changeOrigin: true, agent: agentFor(resolvesTo, upstreamAgents) })
 })
 
 proxy.on('error', (err, _req, res) => {
@@ -75,6 +89,12 @@ proxy.on('error', (err, _req, res) => {
 app.listen(PORT, () => {
     console.log(`Reverse Proxy Server running on port ${PORT}`)
     startFlushLoop()
+    // Opens DB_POOL_MIN Postgres connections in the background so the first
+    // route lookup doesn't pay connection setup. Never blocks or fails startup.
+    startPoolWarmer()
+    // Drops L1 route entries when the API switches a project's live
+    // deployment (Redis channel `route-invalidate`).
+    startRouteInvalidation()
 })
 
 // Graceful shutdown gets one last metrics flush; a hard kill -9 still loses

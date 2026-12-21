@@ -1,11 +1,19 @@
 # reverse-proxy
 
 `reverse-proxy` is the single hostname every deployed app is actually
-reached through. It's a small, standalone Express service — no
-`api-server`, no dashboard, no auth — with exactly one job: given a
-request for `{something}.yourdomain.com` (or a verified custom domain),
-figure out what that hostname is currently serving, and proxy the request
-there.
+reached through. It's a small, standalone service — no `api-server`, no
+dashboard, no auth — with exactly one job: given a request for
+`{something}.yourdomain.com` (or a verified custom domain), figure out
+what that hostname is currently serving, and proxy the request there.
+
+It comes in two implementations with the same behaviour, env vars and
+Redis keys: a **Rust** binary (`reverse-proxy/src/`, the default image) and
+the original **Node/Express** service (`reverse-proxy/index.js`), kept as a
+fallback. The code samples below are from the Node version, which is the
+easier one to read; the Rust one mirrors it step by step. See
+[`reverse-proxy/MIGRATION.md`](../../reverse-proxy/MIGRATION.md) for
+switching between them and for the optional `UPSTREAM_*` / `DB_POOL_*`
+tuning variables.
 
 It never touches the public internet directly. `nginx` terminates TLS for
 the wildcard domain and forwards to it over the private compose network,
@@ -142,9 +150,16 @@ project. The tiers split the work:
   actual `null` value at L1. A typo'd or long-deleted hostname doesn't
   get a fresh Postgres query on every single request either.
 - **Active invalidation** makes the common case instant anyway:
-  `api-server`'s `invalidateRouteCache` clears both the slug key and
-  every verified custom-domain key for a project when its active
-  deployment changes, rather than waiting out the TTLs.
+  `api-server`'s `invalidateRouteCache` clears both the
+  `route:{slug}.{BASE_DOMAIN}` key and every verified custom-domain key
+  for a project when its active deployment changes, and publishes the
+  hostnames on the Redis channel `route-invalidate` so every proxy drops
+  them from L1 too, rather than waiting out the TTLs.
+- **Single-flight**: concurrent misses for one hostname share one Redis
+  read and at most one Postgres query, so a burst arriving the moment a
+  TTL expires doesn't queue dozens of identical queries on the pool.
+  Hostnames are lowercased first, so `MyApp.example.com` and
+  `myapp.example.com` share an entry.
 
 ## Step 3: the two very different proxy targets
 
