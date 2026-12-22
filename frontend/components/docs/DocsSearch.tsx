@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import type { DocSearchEntry } from "@/lib/docs/docs-search-index";
+import { Kbd } from "@/components/ui/Kbd";
+import { focusRing } from "@/components/ui/styles";
+import { cn } from "@/lib/utils";
 
 type Result = {
   href: string;
@@ -98,7 +101,7 @@ export function DocsSearch({ index }: { index: DocSearchEntry[] }) {
   return (
     <div ref={rootRef} className="relative w-full">
       <div className="relative">
-        <Search className="w-4 h-4 text-zinc-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search width={14} height={14} strokeWidth={1.75} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-subtle" />
         <input
           ref={inputRef}
           value={query}
@@ -109,8 +112,13 @@ export function DocsSearch({ index }: { index: DocSearchEntry[] }) {
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onInputKeyDown}
-          placeholder="Search docs..."
-          className="w-full bg-zinc-950 border border-zinc-800 rounded-lg pl-9 pr-14 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors"
+          placeholder="Search docs…"
+          aria-label="Search docs"
+          role="combobox"
+          aria-expanded={open && !!query}
+          aria-controls="docs-search-results"
+          aria-autocomplete="list"
+          className="h-8 w-full rounded-control border border-border bg-surface pl-8 pr-12 text-body text-text outline-hidden transition-colors duration-instant placeholder:text-text-subtle hover:border-border-strong focus-visible:border-accent"
         />
         {query ? (
           <button
@@ -119,35 +127,37 @@ export function DocsSearch({ index }: { index: DocSearchEntry[] }) {
               inputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-zinc-300"
+            className={cn("absolute right-2 top-1/2 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-chip text-text-subtle hover:text-text", focusRing)}
           >
             <X className="w-3.5 h-3.5" />
           </button>
         ) : (
-          <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-zinc-600 border border-zinc-800 rounded px-1.5 py-0.5 leading-none">
-            /
-          </kbd>
+          <span className="pointer-events-none absolute right-1.5 top-1/2 hidden -translate-y-1/2 gap-0.5 sm:flex" aria-hidden>
+            <Kbd>⌘</Kbd>
+            <Kbd>K</Kbd>
+          </span>
         )}
       </div>
 
       {open && query && (
-        <div className="absolute left-0 right-0 mt-2 rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl overflow-hidden z-50 max-h-80 overflow-y-auto">
+        <div id="docs-search-results" className="absolute left-0 right-0 z-50 mt-1.5 max-h-80 overflow-hidden overflow-y-auto rounded-card border border-border bg-surface-raised shadow-popover">
           {results.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-zinc-500 text-center">No results for &ldquo;{query}&rdquo;</p>
+            <p className="px-4 py-6 text-center text-body text-text-subtle">No results for &ldquo;{query}&rdquo;</p>
           ) : (
-            <ul className="py-1.5">
+            <ul className="p-1" role="listbox" aria-label="Search results">
               {results.map((r, i) => (
-                <li key={r.href}>
+                <li key={r.href} role="option" aria-selected={i === activeIndex}>
                   <button
                     type="button"
                     onClick={() => go(r.href)}
                     onMouseEnter={() => setActiveIndex(i)}
-                    className={`flex flex-col w-full text-left px-4 py-2 transition-colors ${
-                      i === activeIndex ? "bg-white/5" : ""
-                    }`}
+                    className={cn(
+                      "flex w-full flex-col rounded-control px-2.5 py-1.5 text-left outline-hidden",
+                      i === activeIndex && "bg-surface-hover",
+                    )}
                   >
-                    <span className="text-sm text-zinc-200">{r.matchLabel}</span>
-                    <span className="text-xs text-zinc-500">
+                    <span className="text-body text-text">{r.matchLabel}</span>
+                    <span className="text-caption text-text-subtle">
                       {r.group} {r.matchLabel !== r.title ? `\u2022 ${r.title}` : ""}
                     </span>
                   </button>

@@ -20,6 +20,10 @@ export const docsManifest: DocEntry[] = [
   { slug: "deployments/dynamic", source: "deployments/dynamic-deployments.md", title: "Dynamic (SSR) Deployments", group: "Core Concepts" },
   { slug: "reverse-proxy", source: "reverse-proxy/README.md", title: "Reverse Proxy", group: "Core Concepts" },
   { slug: "wildcard-domains", source: "reverse-proxy/wildcard-domains.md", title: "Wildcard Domains", group: "Core Concepts" },
+
+  { slug: "self-hosting", source: "SELF-HOSTING.md", title: "Self-Hosting Guide", group: "Guides" },
+  { slug: "local-setup", source: "LOCAL-MODE.md", title: "Local setup Guide", group: "Guides" },
+  { slug: "contributing", source: "CONTRIBUTING.md", title: "Contributing", group: "Guides" },
 ];
 
 export const docsGroups = ["Getting Started", "Core Concepts", "Guides"] as const;

@@ -1,7 +1,7 @@
 # Static Deployments, From Scratch
 
-This is the original, simplest deployment path in Dreamer — a repo that
-produces a folder of static files (HTML/CSS/JS, no server process
+This is the original, simplest deployment path in this system — a repo
+that produces a folder of static files (HTML/CSS/JS, no server process
 required to serve it). Covers everything from the moment `build-engine`
 picks up the job to a visitor's browser actually receiving those files.
 
@@ -9,13 +9,21 @@ If you're trying to understand this system by building your own version
 from nothing, this is the doc to start with — dynamic (SSR) deployments
 build on every concept introduced here.
 
-## Why S3, and why one prefix per project
+## Why an object store, and why one prefix per project
 
 Static output is just files — no compute needed to serve them, which
 makes an object store the obvious fit: durable, cheap, and — critically
 for this platform — it means "serving a deployed app" never touches
 `api-server`'s own compute or database connections at all. A spike in
 traffic to one deployed app can't degrade the platform's own dashboard.
+
+The store here is **MinIO**, running as one of the nine compose services.
+It speaks the industry-standard S3-compatible protocol — which is why the
+build container's client code reads exactly like any object-store upload
+would — with the
+bucket created at startup (`dreamer-outputs`) and given an anonymous
+download policy so `reverse-proxy` can fetch from it without embedding
+storage credentials in the hot path of every request.
 
 Every file a build produces is uploaded under one key prefix, keyed by
 the **project's** slug, not the deployment's:
@@ -32,17 +40,23 @@ newest successful build simply replaces what was there.
 
 ## The build, step by step
 
-This is `build-engine`'s `runStaticBuild()`, run inside a single,
-freshly-launched container (see [architecture overview](../architecture/overview.md)
-for why a dedicated, ephemeral container and not a shared process):
+This is `build-engine`'s `runStaticBuild()`, run inside its throwaway
+build container (see [architecture overview](../architecture/overview.md)
+for why builds get their own container instead of sharing a process):
 
 ```
 1. npm install   (or pnpm/yarn/bun — see framework-detection docs)
 2. npm run build
 3. Verify the configured OUTPUT_DIRECTORY actually exists on disk
-4. Walk every file in it, upload each one to S3
+4. Walk every file in it, upload each one to MinIO
 5. Publish RUNNING with the public URL + file count
 ```
+
+Install and build run as two separate sequential steps (not one chained
+`&&`) specifically so a failure can be attributed to INSTALL vs BUILD —
+`Deployment.errorStep` exists precisely to answer "which step failed:
+install | build | upload," and collapsing both into a single shell call
+would make that column impossible to populate correctly.
 
 ### Step 3: verifying the output directory exists
 
@@ -88,8 +102,8 @@ for (const file of distFolderContents) {
 Two details that matter:
 
 - **`ContentType` is set explicitly, per file**, via the `mime-types`
-  package inferring from the file extension. Without this, S3 serves
-  every object with a generic `application/octet-stream` content type by
+  package inferring from the file extension. Without this, objects get
+  served with a generic `application/octet-stream` content type by
   default — browsers won't render an `.html` file as HTML or execute a
   `.js` file as a script without the correct header telling them to.
 - **Streamed, not buffered** — `fs.createReadStream(filePath)` as the
@@ -105,11 +119,11 @@ publishStatus('RUNNING', { url, uploadedFileCount: uploadedCount });
 ```
 
 There's no separate "starting" phase the way DYNAMIC has (see that doc)
-— the moment the last file lands in S3, the deployment IS live; S3
-doesn't need to "start up." `uploadedFileCount` is purely informational,
-surfaced in the dashboard's build summary.
+— the moment the last file lands in MinIO, the deployment IS live; an
+object store doesn't need to "start up." `uploadedFileCount` is purely
+informational, surfaced in the dashboard's build summary.
 
-## Serving: how `reverse-proxy` turns a subdomain into an S3 fetch
+## Serving: how `reverse-proxy` turns a subdomain into an object fetch
 
 See [reverse-proxy docs](../reverse-proxy/README.md) for the full routing
 picture across both deployment types. The STATIC-specific piece:
@@ -120,9 +134,13 @@ req.url = rewriteStaticUrl(req.method, req.url);
 proxy.web(req, res, { target: resolvesTo, changeOrigin: true });
 ```
 
-`BASE_PATH` is the object store endpoint plus the `__outputs` prefix.
-The resolved project slug completes the same key prefix every upload
-wrote to, including requests on a custom domain.
+`BASE_PATH` is the MinIO endpoint's HTTPS URL plus the `__outputs`
+prefix; `route.slug` completes the same key prefix every upload wrote
+to. Note the lookup hands back the **project slug**, not the raw
+hostname label — those happen to coincide for `{slug}.yourdomain.com`
+requests, but a custom domain's hostname (`mycompany.com`) has no
+relationship to any slug at all, so the prefix must come from the
+resolved route row, never from string-splitting the hostname.
 
 **Static SPA fallback.**
 
@@ -130,17 +148,17 @@ wrote to, including requests on a custom domain.
 req.url = rewriteStaticUrl(req.method, req.url);
 ```
 
-The object store has no directory-index behavior. For static GET and
-HEAD requests, the proxy maps `/`, URLs with only a query string, and
+MinIO has no directory-index behavior. For static GET and HEAD
+requests, the proxy maps `/`, URLs with only a query string, and
 extensionless paths such as `/dashboard/settings` to `/index.html`.
 It retains the query string, so `/?utm=x` requests
 `/index.html?utm=x`. Requests for files such as `/assets/app.js` keep
 their original path. Dynamic requests go to the app unchanged. A
-missing file with an extension still returns the object's 404.
+missing file with an extension still returns MinIO's 404.
 
 ## Teardown
 
-Two places delete an S3 prefix, both calling the same
+Two places delete an output prefix, both calling the same
 `deleteS3Prefix(prefix)`:
 
 - **Stopping a `RUNNING` static deployment** (only if it's the project's
@@ -148,7 +166,7 @@ Two places delete an S3 prefix, both calling the same
   [deployments overview](./overview.md#stopping-a-deployment)).
 - **Deleting a project entirely** — see
   [projects docs](../projects/README.md#deleting-a-project). Best-effort:
-  an S3 failure here logs an error but never blocks the delete itself.
+  a storage failure here logs an error but never blocks the delete itself.
 
 Without this cleanup, a *different, future* project that happens to land
 on the same slug (see the collision handling in

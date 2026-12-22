@@ -172,7 +172,7 @@ const Progress = ({
           <span className="h-5 w-5" />
           <span
             ref={labelRef}
-            className="whitespace-nowrap text-sm font-medium leading-none"
+            className="whitespace-nowrap text-body font-medium leading-none"
           >
             {label}
           </span>
@@ -181,7 +181,7 @@ const Progress = ({
           {sections.map((s) => (
             <div
               key={s.id}
-              className="flex items-center gap-3 px-3 py-2 text-sm font-medium leading-none"
+              className="flex items-center gap-3 px-3 py-2 text-body font-medium leading-none"
             >
               <span className="h-1.5 w-1.5" />
               <span className="whitespace-nowrap">{s.label}</span>
@@ -194,7 +194,7 @@ const Progress = ({
         <motion.div
           data-slot="progress-surface"
           className={cn(
-            "absolute bottom-0 left-1/2 -translate-x-1/2 overflow-hidden border border-border/60 bg-background/70 shadow-lg backdrop-blur-md",
+            "absolute bottom-0 left-1/2 -translate-x-1/2 overflow-hidden border border-border bg-surface-raised shadow-popover",
             squircle
           )}
           initial={false}
@@ -229,18 +229,18 @@ const Progress = ({
                         type="button"
                         onClick={() => selectSection(s.id)}
                         className={cn(
-                          "relative flex w-full items-center gap-3 rounded-[14px] px-3 py-2 text-left text-sm font-medium leading-none transition-colors",
+                          "relative flex w-full items-center gap-3 rounded-[14px] px-3 py-2 text-left text-body font-medium leading-none transition-colors",
                           squircle,
                           isActive
-                            ? "text-foreground"
-                            : "text-foreground/55 hover:text-foreground/80"
+                            ? "text-text"
+                            : "text-text-subtle hover:text-text-muted"
                         )}
                       >
                         {isActive && (
                           <motion.span
                             layoutId={`${layoutId}-active`}
                             className={cn(
-                              "absolute inset-0 rounded-[14px] bg-foreground/10",
+                              "absolute inset-0 rounded-[14px] bg-surface-hover",
                               squircle
                             )}
                             transition={
@@ -251,7 +251,7 @@ const Progress = ({
                         <motion.span
                           className={cn(
                             "relative h-1.5 w-1.5 shrink-0 rounded-full",
-                            isActive ? "bg-foreground" : "bg-foreground/30"
+                            isActive ? "bg-accent" : "bg-text-subtle"
                           )}
                           initial={
                             reduceMotion
@@ -312,7 +312,7 @@ const Progress = ({
                       r="10"
                       fill="none"
                       strokeWidth="2.5"
-                      className="stroke-foreground/15"
+                      className="stroke-border-strong"
                     />
                     <motion.circle
                       cx="12"
@@ -321,7 +321,7 @@ const Progress = ({
                       fill="none"
                       strokeWidth="2.5"
                       strokeLinecap="round"
-                      className="stroke-foreground"
+                      className="stroke-accent"
                       style={{ pathLength: progress }}
                     />
                   </svg>
@@ -336,7 +336,7 @@ const Progress = ({
                       <motion.span
                         key={label}
                         data-slot="progress-label"
-                        className="absolute inset-y-0 left-0 flex items-center whitespace-nowrap text-sm font-medium leading-none text-foreground"
+                        className="absolute inset-y-0 left-0 flex items-center whitespace-nowrap text-body font-medium leading-none text-text"
                         initial={
                           reduceMotion
                             ? { opacity: 0 }

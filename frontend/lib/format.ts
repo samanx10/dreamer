@@ -1,4 +1,18 @@
-/** "3h ago", "just now", etc. — falls back to a locale date past 30 days. */
+/** Compact age of a span: "16m", "3h", "5d", "2 mo", "1 yr". Under a minute reads "<1m". */
+export function formatElapsed(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d`;
+  const months = Math.floor(days / 30.44);
+  if (months < 12) return `${months} mo`;
+  return `${Math.floor(days / 365.25)} yr`;
+}
+
+/** "3h ago", "just now", "2 mo ago", etc. */
 export function formatRelativeTime(date: string | Date): string {
   const then = new Date(date).getTime();
   const diffSeconds = Math.round((Date.now() - then) / 1000);
@@ -15,7 +29,8 @@ export function formatRelativeTime(date: string | Date): string {
   const diffDays = Math.round(diffHours / 24);
   if (diffDays < 30) return `${diffDays}d ago`;
 
-  return new Date(date).toLocaleDateString();
+  // "2 mo ago", "1 yr ago": no locale-ambiguous numeric dates (RelativeTime's tooltip has the exact time).
+  return `${formatElapsed(Date.now() - then)} ago`;
 }
 
 /** "2m 34s", "45s", "1h 02m" — for buildDurationMs and the state timeline. */
@@ -35,11 +50,14 @@ export function repoNameFromUrl(repoUrl: string): string {
 }
 
 /**
- * Mirrors slugifyProjectName in api-server/src/projects/project.service.ts
- * so the new-project form can preview the real slug before submitting.
- * PREVIEW ONLY — collisions are resolved server-side with a random suffix
- * ({preview}-{randomSuffix}), which the form's helper text deliberately
- * discloses rather than implying the preview is guaranteed.
+ * Mirrors `slugifyProjectName` in the API's src/projects/project.service.ts
+ * — same lowercase / collapse-non-alphanumeric / trim-hyphens rules — purely
+ * so the new-project form can preview what the real slug will look like
+ * before submitting. This is a PREVIEW ONLY: it can't know about collisions
+ * (no DB access from the browser), so if the exact slug is already taken,
+ * the actual created project gets `{preview}-{randomSuffix}` instead — the
+ * form's helper text next to this says as much, deliberately, rather than
+ * implying the preview is guaranteed.
  */
 export function slugPreview(name: string): string {
   const slug = name
@@ -65,4 +83,21 @@ export function formatBytes(bytes: number): string {
 /** "1.2K", "3.4M" — for compact metric totals (request/visitor counts). */
 export function formatCompactNumber(value: number): string {
   return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+}
+
+/** "1 deployment", "3 deployments". Thousands separators included. */
+export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? singular : plural}`;
+}
+
+/** Local absolute time for tooltips, e.g. "21 Dec 2026, 14:03:12". */
+export function formatAbsoluteTime(date: string | Date): string {
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(new Date(date));
 }

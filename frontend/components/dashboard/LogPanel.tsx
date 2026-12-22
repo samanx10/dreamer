@@ -1,112 +1,280 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, Bug, Terminal } from "lucide-react";
-import type { LogLine } from "../../lib/dashboard-types";
+import { AlertCircle, AlertTriangle, ArrowDown, Bug, Check, Copy, Download, Search, Terminal, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCopy } from "@/components/ui/CopyButton";
+import { Tooltip } from "@/components/ui/Tooltip";
+import type { LogLevel, LogLine } from "@/lib/dashboard-types";
+import { cn } from "@/lib/utils";
 
-const LEVEL_CONFIG: Record<LogLine["level"], { color: string; icon: typeof AlertCircle | null }> = {
-  ERROR: { color: "text-red-400", icon: AlertCircle },
-  WARN: { color: "text-yellow-400", icon: AlertTriangle },
-  SYSTEM: { color: "text-blue-400", icon: Terminal },
-  DEBUG: { color: "text-zinc-500", icon: Bug },
-  INFO: { color: "text-zinc-300", icon: null },
+/** How the stream is doing: shown in the toolbar instead of a permanent "Live". */
+export type LogStreamState = "live" | "connecting" | "ended";
+
+const LEVELS: Record<LogLevel, { label: string; text: string; icon: LucideIcon | null; row?: string }> = {
+  ERROR: { label: "Errors", text: "text-log-error", icon: AlertCircle, row: "bg-log-error/10" },
+  WARN: { label: "Warnings", text: "text-log-warn", icon: AlertTriangle, row: "bg-log-warn/5" },
+  SYSTEM: { label: "System", text: "text-log-info", icon: Terminal },
+  // INFO is most lines (raw build output): no icon, so only deviations draw the eye.
+  INFO: { label: "Info", text: "text-log-text", icon: null },
+  DEBUG: { label: "Debug", text: "text-log-muted", icon: Bug },
 };
 
-const LEVEL_FILTERS: Array<LogLine["level"] | "ALL"> = ["ALL", "ERROR", "WARN", "SYSTEM", "INFO", "DEBUG"];
+const LEVEL_ORDER: LogLevel[] = ["ERROR", "WARN", "SYSTEM", "INFO", "DEBUG"];
 
-export function LogPanel({ logs, isStreaming }: { logs: LogLine[]; isStreaming: boolean }) {
-  const [textFilter, setTextFilter] = useState("");
-  const [levelFilter, setLevelFilter] = useState<LogLine["level"] | "ALL">("ALL");
-  const [autoScroll, setAutoScroll] = useState(true);
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+const logFocus = "outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-log-info";
+
+function formatLine(log: LogLine): string {
+  return `${new Date(log.timestamp).toISOString()} ${log.level.padEnd(6)} ${log.source ? `[${log.source}] ` : ""}${log.message}`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function Highlight({ text, pattern }: { text: string; pattern: RegExp | null }) {
+  if (!pattern) return <>{text}</>;
+  const parts = text.split(pattern);
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <mark key={i} className="rounded-chip bg-log-info/30 text-log-text">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+function ToolbarButton({ label, icon: Icon, onClick, children }: { label: string; icon: LucideIcon; onClick: () => void; children?: ReactNode }) {
+  return (
+    <Tooltip content={label}>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className={cn(
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-control text-log-muted transition-colors duration-instant hover:bg-log-border hover:text-log-text",
+          logFocus,
+        )}
+      >
+        <Icon width={14} height={14} strokeWidth={1.75} aria-hidden />
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * Build output on the log-* tokens: a dark terminal in both themes. Search
+ * highlights matches, level chips narrow to one level, and auto-scroll follows
+ * new lines until you scroll up ("Jump to latest" brings it back).
+ */
+export function LogPanel({
+  logs,
+  stream,
+  fileName,
+}: {
+  logs: LogLine[];
+  stream: LogStreamState;
+  /** Base name for the downloaded .txt. */
+  fileName: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState<LogLevel | "ALL">("ALL");
+  const [following, setFollowing] = useState(true);
+  const [seenCount, setSeenCount] = useState(logs.length);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { copied, copy } = useCopy();
+
+  const counts = useMemo(() => {
+    const result: Record<LogLevel, number> = { ERROR: 0, WARN: 0, SYSTEM: 0, INFO: 0, DEBUG: 0 };
+    for (const log of logs) result[log.level] = (result[log.level] ?? 0) + 1;
+    return result;
+  }, [logs]);
+
+  const needle = query.trim();
+  const pattern = useMemo(() => (needle ? new RegExp(`(${escapeRegExp(needle)})`, "gi") : null), [needle]);
+
+  const visible = useMemo(() => {
+    const lower = needle.toLowerCase();
+    return logs.filter((log) => (level === "ALL" || log.level === level) && (!lower || log.message.toLowerCase().includes(lower)));
+  }, [logs, level, needle]);
+
+  const scrollToEnd = useCallback(() => {
+    const el = containerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
 
   useEffect(() => {
-    if (!autoScroll) return;
-    containerRef.current?.scrollTo({ top: containerRef.current.scrollHeight, behavior: "smooth" });
-  }, [logs, autoScroll]);
+    if (following) scrollToEnd();
+  }, [visible, following, scrollToEnd]);
 
-  const filteredLogs = useMemo(() => {
-    return logs.filter((log) => {
-      if (levelFilter !== "ALL" && log.level !== levelFilter) return false;
-      if (textFilter && !log.message.toLowerCase().includes(textFilter.toLowerCase())) return false;
-      return true;
-    });
-  }, [logs, levelFilter, textFilter]);
+  function handleScroll() {
+    const el = containerRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 24;
+    if (atBottom !== following) {
+      setFollowing(atBottom);
+      setSeenCount(logs.length);
+    }
+  }
 
-  const errorCount = useMemo(() => logs.filter((l) => l.level === "ERROR").length, [logs]);
+  function jumpToLatest() {
+    setFollowing(true);
+    scrollToEnd();
+  }
+
+  function download() {
+    const blob = new Blob([logs.map(formatLine).join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fileName}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const newLines = following ? 0 : Math.max(0, logs.length - seenCount);
+  const chips: Array<{ value: LogLevel | "ALL"; label: string; count: number }> = [
+    { value: "ALL", label: "All", count: logs.length },
+    ...LEVEL_ORDER.filter((l) => counts[l] > 0 || l === level).map((l) => ({ value: l, label: LEVELS[l].label, count: counts[l] })),
+  ];
 
   return (
-    <div className="flex flex-col h-[480px] bg-black/40 border border-zinc-800 rounded-xl overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800 bg-zinc-950/60">
-        <input
-          placeholder="Filter logs..."
-          value={textFilter}
-          onChange={(e) => setTextFilter(e.target.value)}
-          className="flex-1 bg-transparent text-sm outline-none text-zinc-200 placeholder:text-zinc-600 min-w-0"
-        />
-        {isStreaming && (
-          <span className="flex items-center gap-1.5 text-xs text-emerald-400 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Live
+    <div className="flex h-96 flex-col overflow-hidden rounded-card border border-log-border bg-log-bg text-log-text sm:h-120">
+      <div className="flex flex-wrap items-center gap-2 border-b border-log-border bg-log-surface px-2 py-1.5">
+        <label className="relative flex min-w-0 flex-1 basis-40 items-center">
+          <Search width={14} height={14} strokeWidth={1.75} aria-hidden className="pointer-events-none absolute left-2 text-log-muted" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.stopPropagation();
+                setQuery("");
+              }
+            }}
+            placeholder="Search logs"
+            aria-label="Search logs"
+            spellCheck={false}
+            className={cn(
+              "h-7 w-full min-w-0 rounded-control bg-transparent pr-2 pl-7 font-mono text-caption text-log-text placeholder:text-log-muted hover:bg-log-bg focus-visible:bg-log-bg",
+              logFocus,
+            )}
+          />
+        </label>
+
+        <div className="flex shrink-0 items-center gap-3 text-caption text-log-muted tabular">
+          {stream === "live" && (
+            <span className="flex items-center gap-1.5 text-log-success">
+              <span aria-hidden data-kind="pulse" className="status-light" />
+              Live
+            </span>
+          )}
+          {stream === "connecting" && <span>Connecting…</span>}
+          <span aria-live="polite">
+            {needle || level !== "ALL" ? `${visible.length.toLocaleString("en-US")} of ` : ""}
+            {logs.length.toLocaleString("en-US")} {logs.length === 1 ? "line" : "lines"}
           </span>
-        )}
-        {errorCount > 0 && (
-          <span className="text-xs text-red-400 shrink-0">
-            {errorCount} error{errorCount === 1 ? "" : "s"}
-          </span>
-        )}
-        <span className="text-xs text-zinc-500 shrink-0">{filteredLogs.length} lines</span>
+        </div>
+
+        <span aria-hidden className="h-5 w-px shrink-0 bg-log-border" />
+        {/* One connected group on the log palette (Cloudscape button group). */}
+        <div
+          role="group"
+          aria-label="Export logs"
+          className="flex shrink-0 items-stretch rounded-control border-2 border-log-border divide-x divide-log-border *:rounded-none"
+        >
+          <ToolbarButton label={copied ? "Copied" : "Copy all lines"} icon={copied ? Check : Copy} onClick={() => void copy(logs.map(formatLine).join("\n"))} />
+          <ToolbarButton label="Download as .txt" icon={Download} onClick={download} />
+        </div>
       </div>
 
-      {/* `level` is structured, so narrowing to ERROR after a failed build is one click */}
-      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-zinc-800/60 overflow-x-auto">
-        {LEVEL_FILTERS.map((level) => (
+      {logs.length > 0 && (
+        <div role="group" aria-label="Filter by level" className="flex items-center gap-1 overflow-x-auto border-b border-log-border px-2 py-1.5">
+          {chips.map((chip) => {
+            const active = level === chip.value;
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setLevel(chip.value)}
+                className={cn(
+                  "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-chip px-2 text-caption transition-colors duration-instant",
+                  active ? "bg-log-border text-log-text" : "text-log-muted hover:bg-log-surface hover:text-log-text",
+                  logFocus,
+                )}
+              >
+                <span className={chip.value !== "ALL" && chip.value !== "INFO" ? LEVELS[chip.value].text : undefined}>{chip.label}</span>
+                <span className="text-log-muted tabular">{chip.count.toLocaleString("en-US")}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={containerRef}
+          onScroll={handleScroll}
+          role="log"
+          aria-label="Build logs"
+          tabIndex={0}
+          className={cn("scrollbar-visible h-full overflow-y-auto py-2 font-mono text-caption", logFocus, "focus-visible:-outline-offset-2")}
+        >
+          {visible.length === 0 ? (
+            <p className="px-3 text-log-muted">
+              {logs.length === 0
+                ? stream === "ended"
+                  ? "No build output was recorded."
+                  : "Waiting for build output…"
+                : "No lines match this search."}
+            </p>
+          ) : (
+            visible.map((log) => {
+              const meta = LEVELS[log.level] ?? LEVELS.INFO;
+              const Icon = meta.icon;
+              return (
+                <div key={log.id} className={cn("flex items-start gap-3 px-3 hover:bg-log-surface", meta.row, meta.text)}>
+                  <span className="w-10 shrink-0 text-right text-log-muted tabular select-none">{log.sequence}</span>
+                  <span className="hidden w-16 shrink-0 text-log-muted tabular select-none sm:block">
+                    {timeFormat.format(new Date(log.timestamp))}
+                  </span>
+                  <span className="flex h-4 w-3.5 shrink-0 items-center">
+                    {Icon && <Icon width={14} height={14} strokeWidth={1.75} aria-label={log.level.toLowerCase()} />}
+                  </span>
+                  <span className="min-w-0 flex-1 break-all whitespace-pre-wrap">
+                    {log.source && <span className="mr-2 text-log-muted">[{log.source}]</span>}
+                    <Highlight text={log.message} pattern={pattern} />
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {!following && visible.length > 0 && (
           <button
-            key={level}
-            onClick={() => setLevelFilter(level)}
-            className={`text-[11px] px-2 py-0.5 rounded-full border whitespace-nowrap transition-colors ${
-              levelFilter === level
-                ? "bg-zinc-100 text-zinc-900 border-zinc-100"
-                : "text-zinc-400 border-zinc-800 hover:border-zinc-700"
-            }`}
+            type="button"
+            onClick={jumpToLatest}
+            className={cn(
+              "absolute right-4 bottom-4 inline-flex h-7 items-center gap-1.5 rounded-control border border-log-border bg-log-surface px-2.5 text-caption text-log-text shadow-popover animate-in hover:bg-log-border",
+              logFocus,
+            )}
           >
-            {level}
+            <ArrowDown width={14} height={14} strokeWidth={1.75} aria-hidden />
+            Jump to latest
+            {newLines > 0 && <span className="text-log-muted tabular">{newLines.toLocaleString("en-US")} new</span>}
           </button>
-        ))}
-      </div>
-
-      <div
-        ref={containerRef}
-        className="flex-1 overflow-y-auto p-3 font-mono text-[13px] scrollbar-visible"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const isAtBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 24;
-          setAutoScroll(isAtBottom);
-        }}
-      >
-        {filteredLogs.length === 0 && (
-          <p className="text-zinc-600 text-sm">
-            {logs.length === 0 ? "Waiting for logs..." : "No lines match the current filter."}
-          </p>
         )}
-        {filteredLogs.map((log) => {
-          const { color, icon: Icon } = LEVEL_CONFIG[log.level];
-          return (
-            <div key={log.id} className={`flex items-start gap-3 py-0.5 ${color}`}>
-              <span className="text-zinc-600 select-none w-12 shrink-0 text-right">{log.sequence}</span>
-              <span className="text-zinc-600 select-none w-20 shrink-0">
-                {new Date(log.timestamp).toLocaleTimeString()}
-              </span>
-              {Icon ? <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5" /> : <span className="w-3.5 shrink-0" />}
-              {log.source && (
-                <span className="shrink-0 px-1.5 rounded bg-zinc-800/80 text-[10px] uppercase tracking-wide text-zinc-400 h-fit leading-[1.4]">
-                  {log.source}
-                </span>
-              )}
-              <span className="break-all whitespace-pre-wrap">{log.message}</span>
-            </div>
-          );
-        })}
       </div>
     </div>
   );

@@ -2,142 +2,154 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { GitBranch, Lock, Search, KeyRound, ArrowRight } from "lucide-react";
+import { GitFork, KeyRound, Search, SearchX } from "lucide-react";
+import { useAuth } from "@/app/providers";
 import { listGithubRepos, describeApiError, getErrorRequestId } from "@/lib/dashboard-api";
 import type { GithubRepoSummary } from "@/lib/dashboard-types";
-import { Alert } from "@/components/ui/Alert";
-import { Button } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui/Button";
+import { Callout } from "@/components/ui/Callout";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { NewProjectShell } from "./NewProjectShell";
 import { PublicRepoSearch } from "./PublicRepoSearch";
+import { REPO_LIST, RepoRow, RepoRowsSkeleton, repoCountLabel } from "./RepoRow";
 
-/** Renders "6h ago" / "Jun 21" — relative time while recent, short absolute
- * date once older, since "3 months ago" is less useful than the date. */
-function formatRepoUpdatedAt(iso: string): string {
-  const date = new Date(iso);
-  const hoursAgo = (Date.now() - date.getTime()) / (1000 * 60 * 60);
-
-  if (hoursAgo < 24) {
-    const hours = Math.max(1, Math.round(hoursAgo));
-    return `${hours}h ago`;
-  }
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function RepoRow({ repo, onSelect }: { repo: GithubRepoSummary; onSelect: (repo: GithubRepoSummary) => void }) {
-  return (
-    <button
-      onClick={() => onSelect(repo)}
-      className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-zinc-900/40 transition-colors text-left"
-    >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <GitBranch className="w-4 h-4 text-zinc-500 shrink-0" />
-        <span className="text-sm font-medium text-zinc-100 truncate">{repo.fullName}</span>
-        {repo.isPrivate && <Lock className="w-3 h-3 text-zinc-500 shrink-0" />}
-        <span className="text-xs text-zinc-500 shrink-0">· {formatRepoUpdatedAt(repo.updatedAt)}</span>
-      </div>
-    </button>
-  );
-}
+const TITLE = "Import a Git repository";
+const GIT_SETTINGS_HREF = "/dashboard/account#git";
 
 /**
- * No git PAT set yet — see docs/architecture/local-engine-auth-and-networking.md
- * Decision 2. Public repos still work with no token at all, so this isn't a
- * hard stop — just a pointer to Settings alongside the public-repo search.
- *
- * The two paths get deliberate visual hierarchy: the token setup is the
- * highlighted callout with its own CTA (it unlocks the full flow — your own
- * repos, private ones included), while public-repo search stays visually
- * quiet below as the zero-setup fallback.
+ * No personal access token stored yet: the repo list would be empty, so
+ * point at Account > Git instead. Public repositories still work through
+ * the search below, with no token at all.
  */
 function NoGitToken({ onSelect }: { onSelect: (repo: GithubRepoSummary) => void }) {
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-2xl font-bold mb-5">Import Git Repository</h1>
-
-      {/* Primary path — set up the PAT. Icon-tile layout mirrors GitTokenPrompt
-          on the Settings page so it feels familiar; #git scrolls straight to
-          that form. */}
-      <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.05] p-4 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
-          <KeyRound className="w-[18px] h-[18px] text-blue-400" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-zinc-100">Connect GitHub to import your own repositories</p>
-          <p className="text-sm text-zinc-400 mt-1">
-            No git Personal Access Token is set yet. Add one and your repos — including private ones — show up here to pick from.
-          </p>
-          <Link href="/dashboard/account#git" className="mt-3 inline-block">
-            <Button variant="primary">
-              Set up in Settings
-              <ArrowRight className="w-4 h-4" />
-            </Button>
+    <NewProjectShell step={0} title={TITLE}>
+      <EmptyState
+        icon={KeyRound}
+        title="Add a git token"
+        description="Save a GitHub personal access token to list your repositories, private ones included. Public repositories work without one."
+        action={
+          <Link href={GIT_SETTINGS_HREF} className={buttonClasses({ variant: "primary" })}>
+            <KeyRound width={14} height={14} strokeWidth={1.75} aria-hidden />
+            Add a git token
           </Link>
-        </div>
-      </div>
-
-      {/* Secondary path — works with zero setup. */}
+        }
+      />
       <PublicRepoSearch onSelect={onSelect} />
-    </div>
+    </NewProjectShell>
   );
 }
 
 export function RepoPicker({ onSelect }: { onSelect: (repo: GithubRepoSummary) => void }) {
+  const { user } = useAuth();
+  const hasToken = user?.hasGitToken ?? false;
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
+    if (!hasToken) return;
+    let cancelled = false;
     listGithubRepos()
-      .then(setRepos)
+      .then((list) => {
+        if (!cancelled) setRepos(list);
+      })
       .catch((err) => {
+        if (cancelled) return;
         setError(describeApiError(err, "Failed to load repositories"));
         setErrorRequestId(getErrorRequestId(err));
       });
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [hasToken]);
+
+  if (!hasToken) return <NoGitToken onSelect={onSelect} />;
 
   const filtered = repos?.filter((r) => r.name.toLowerCase().includes(query.toLowerCase())) ?? null;
 
-  if (repos && repos.length === 0) {
-    return <NoGitToken onSelect={onSelect} />;
-  }
-
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-2xl font-bold mb-5">Import Git Repository</h1>
-
+    <NewProjectShell step={0} title={TITLE} description="Pick a repository to deploy. Next you choose its folder and branch.">
       {error ? (
         <>
-          <Alert variant="error" requestId={errorRequestId}>
-            {error}
-          </Alert>
+          <Callout tone="danger" title="Couldn't load your repositories" requestId={errorRequestId}>
+            {error} If the token was revoked or expired, replace it in{" "}
+            <Link href={GIT_SETTINGS_HREF} className="text-text underline underline-offset-2">
+              Account &gt; Git
+            </Link>
+            .
+          </Callout>
           <PublicRepoSearch onSelect={onSelect} />
         </>
       ) : (
         <>
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search…"
-              className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-white text-sm placeholder:text-zinc-500 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-colors"
-            />
-          </div>
+          <div className="flex flex-col gap-3">
+            <div className="relative">
+              <Search
+                width={14}
+                height={14}
+                strokeWidth={1.75}
+                aria-hidden
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-subtle"
+              />
+              <Input
+                type="search"
+                name="repo-filter"
+                aria-label="Search repositories"
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search repositories"
+                className="pl-8"
+              />
+            </div>
 
-          <div className="border border-zinc-800 rounded-xl divide-y divide-zinc-800 overflow-hidden">
-            {!repos &&
-              [...Array(4)].map((_, i) => <div key={i} className="h-14 bg-zinc-950/40 animate-pulse" />)}
+            <p className="sr-only" aria-live="polite">
+              {filtered ? `${repoCountLabel(filtered.length)}${query ? ` match "${query}"` : ""}` : ""}
+            </p>
 
-            {filtered?.length === 0 && (
-              <p className="text-sm text-zinc-500 px-4 py-6 text-center">No repositories match &quot;{query}&quot;</p>
+            {!repos ? (
+              <Card>
+                <RepoRowsSkeleton />
+              </Card>
+            ) : repos.length === 0 ? (
+              <EmptyState
+                size="inline"
+                icon={GitFork}
+                title="No repositories yet"
+                description="This token can't see any repositories. Check its repository access on GitHub, or use a different token."
+                className="rounded-card border border-dashed border-border"
+              />
+            ) : filtered?.length === 0 ? (
+              <EmptyState
+                size="inline"
+                icon={SearchX}
+                title="No matches"
+                description={`No repositories match "${query}".`}
+                className="rounded-card border border-dashed border-border"
+              />
+            ) : (
+              <Card>
+                <ul className={REPO_LIST}>
+                  {filtered?.map((repo) => <RepoRow key={repo.repositoryId} repo={repo} onSelect={onSelect} />)}
+                </ul>
+              </Card>
             )}
 
-            {filtered?.map((repo) => <RepoRow key={repo.repositoryId} repo={repo} onSelect={onSelect} />)}
+            <Link
+              href={GIT_SETTINGS_HREF}
+              className="self-start rounded-control text-caption text-text-muted underline-offset-2 hover:text-text hover:underline"
+            >
+              Don&apos;t see a repository? Check the git token
+            </Link>
           </div>
-
           <PublicRepoSearch onSelect={onSelect} />
         </>
       )}
-    </div>
+    </NewProjectShell>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Copy, Check, ChevronDown, FileText } from "lucide-react";
+import { focusRingInset, popupSurface } from "@/components/ui/styles";
+import { cn } from "@/lib/utils";
 
 export function CopyPageButton({ source, slug }: { source: string; slug: string }) {
   const [copied, setCopied] = useState(false);
@@ -26,36 +28,38 @@ export function CopyPageButton({ source, slug }: { source: string; slug: string 
 
   return (
     <div ref={rootRef} className="relative inline-flex">
-      <div className="inline-flex items-stretch rounded-lg border border-zinc-800 bg-zinc-950/60 overflow-hidden">
+      <div className="inline-flex h-7 shrink-0 items-stretch overflow-hidden rounded-control border border-border bg-surface">
         <button
           type="button"
           onClick={copyPage}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors"
+          className={cn("flex items-center gap-1.5 whitespace-nowrap px-2.5 text-caption font-medium text-text-muted transition-colors duration-instant hover:bg-surface-hover hover:text-text", focusRingInset)}
         >
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? <Check width={14} height={14} strokeWidth={1.75} aria-hidden className="text-success" /> : <Copy width={14} height={14} strokeWidth={1.75} aria-hidden />}
           {copied ? "Copied" : "Copy page"}
         </button>
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="More copy options"
-          className="flex items-center px-2 border-l border-zinc-800 text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          className={cn("flex items-center border-l border-border px-1.5 text-text-subtle transition-colors duration-instant hover:bg-surface-hover hover:text-text", focusRingInset)}
         >
-          <ChevronDown className="w-3.5 h-3.5" />
+          <ChevronDown width={14} height={14} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
 
       {menuOpen && (
-        <div className="absolute right-0 top-full mt-2 w-56 rounded-lg border border-zinc-800 bg-zinc-950 shadow-xl overflow-hidden z-10">
+        <div role="menu" className={cn("absolute right-0 top-full z-10 mt-1.5 w-60 overflow-hidden p-1", popupSurface)}>
           <button
             type="button"
             onClick={copyPage}
-            className="flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left"
+            role="menuitem" className={cn("flex w-full items-start gap-2.5 rounded-control px-2 py-1.5 text-left text-body text-text transition-colors duration-instant hover:bg-surface-hover", focusRingInset)}
           >
-            <Copy className="w-4 h-4 shrink-0" />
+            <Copy width={16} height={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-text-subtle" />
             <span>
               <span className="block">Copy page</span>
-              <span className="block text-xs text-zinc-500">Copy this page as Markdown</span>
+              <span className="block text-caption text-text-subtle">Copy this page as Markdown</span>
             </span>
           </button>
           <a
@@ -63,12 +67,12 @@ export function CopyPageButton({ source, slug }: { source: string; slug: string 
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setMenuOpen(false)}
-            className="flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left"
+            role="menuitem" className={cn("flex w-full items-start gap-2.5 rounded-control px-2 py-1.5 text-left text-body text-text transition-colors duration-instant hover:bg-surface-hover", focusRingInset)}
           >
-            <FileText className="w-4 h-4 shrink-0" />
+            <FileText width={16} height={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-text-subtle" />
             <span>
               <span className="block">View as Markdown</span>
-              <span className="block text-xs text-zinc-500">Open the raw .md source</span>
+              <span className="block text-caption text-text-subtle">Open the raw .md source</span>
             </span>
           </a>
         </div>

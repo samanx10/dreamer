@@ -1,10 +1,49 @@
 # Authentication
 
-Dreamer supports two ways to sign in — email/password, and "Continue with
-GitHub" — that converge on the same session system underneath. This page
-covers both, plus the token/session model both of them produce.
+This is a single-operator system: one admin account, created once during
+first-run setup, running on hardware you own. That shape drives every
+auth decision here — what was kept (a real session system) and what was
+deliberately dropped (everything that only makes sense for strangers
+signing up to a hosted service).
+
+## The one-time setup
+
+```
+POST /api/auth/setup  { name, email, password }
+```
+
+Creates the one admin account — and **only ever works while zero users
+exist in the database**; it 409s permanently the instant an admin has
+been created. The dashboard's first-run screen calls this once; reload
+after and you get the normal login screen instead. This is the standard
+self-hosted first-run pattern (the same one Coolify and CapRover use),
+and it's why there's no "sign up" anywhere in this system — you either
+are the operator or you don't have an account.
+
+`GET /api/auth/setup-status` tells the frontend which of the two screens
+to render.
+
+**What deliberately doesn't exist here:** open self-registration,
+"Continue with GitHub" OAuth login, mandatory email verification, and
+email-based forgot/reset-password flows. None of that serves a single
+trusted operator — and email verification specifically would require
+configuring a transactional email provider just to finish installing the
+app, a setup-cost tax for zero benefit. Forgot the admin password? Reset
+it directly from the server:
+
+```bash
+docker compose --env-file .env.deploy exec api-server \
+  npx tsx scripts/reset-admin-password.ts your-new-password
+```
+
+This also signs out every existing session for the account, same as a
+normal in-app password change does. Requiring host access is the point:
+it's the same trust boundary as everything else on a single-operator box.
 
 ## Two token types, two different jobs
+
+The session mechanics underneath the single admin are a real login
+system, kept fully intact:
 
 | | Access token | Refresh token |
 |---|---|---|
@@ -40,17 +79,13 @@ request, not for N).
 **deletes** the old session row and creates a brand new one, atomically.
 The refresh token in the cookie you just used is now permanently invalid,
 even if a copy of it leaked. This is what makes stealing a refresh token
-a race against the legitimate user's own next page load, not a
-standing, indefinite backdoor.
+a race against your own next page load, not a standing, indefinite
+backdoor.
 
-## Email + password
+## Constant-time login, on purpose
 
-Standard shape — `POST /register`, `POST /login` — with two details
-worth understanding:
-
-**Constant-time login, on purpose.** `login()` runs a bcrypt comparison
-*unconditionally*, even when the email doesn't exist in the database at
-all:
+`login()` runs a bcrypt comparison *unconditionally*, even when the email
+doesn't exist in the database at all:
 
 ```ts
 const isValid = await verifyPassword(input.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
@@ -66,67 +101,35 @@ a real password closes that gap.
 **Passwords are capped at 72 characters** — not an arbitrary product
 decision, bcrypt silently truncates anything beyond 72 *bytes* and
 processes the rest as if it weren't there. The validation schema enforces
-this explicitly rather than letting a user set a 200-character password
-that bcrypt quietly treats as its first 72 characters.
+this explicitly rather than letting a 200-character password get set that
+bcrypt quietly treats as its first 72 characters.
 
-## GitHub OAuth
+## Git access: one Personal Access Token, no GitHub App
 
-```
-1. GET /api/auth/github
-      → generates a random `state`, stores it in a short-lived httpOnly cookie
-      → redirects to GitHub's consent screen
+A GitHub App exists to solve "many different users' repos need scoped,
+revocable, per-installation access." That problem doesn't exist when
+there's one operator authenticating against their own repos — so git
+access here is a plain **Personal Access Token**, the same mechanism every
+`git clone https://TOKEN@github.com/...` workflow has used for over a
+decade.
 
-2. User approves on GitHub
+- Set it once in the dashboard under **Settings → Git** (`PUT
+  /api/auth/git-token`, cleared with `DELETE /api/auth/git-token`). Public
+  repos need no token at all — it's only required for cloning private ones.
+- It's stored **encrypted at rest** via `lib/crypto.ts`'s
+  `encryptForStorage`/`decryptFromStorage` (AES-256-GCM, keyed by
+  `ENCRYPTION_KEY` — see [`SELF-HOSTING.md`](../SELF-HOSTING.md) for how
+  that key gets generated). Every place that reads it back out decrypts
+  it fresh, on demand — never held decrypted longer than the single
+  operation that needs it.
+- The wizard's repo picker uses it against GitHub's plain
+  `GET /user/repos`; the build worker decrypts it right before launching
+  a build container — and it must **never** sit in the persisted queue
+  payload, so the decryption happens in the worker at dequeue time, not
+  enqueue time.
 
-3. GET /api/auth/github/callback?code=...&state=...
-      → verifies `state` matches the cookie (CSRF protection — see below)
-      → exchanges `code` for a GitHub access token
-      → fetches the GitHub profile + primary VERIFIED email
-      → find-or-create-or-link a User (see below)
-      → sets the refresh token cookie
-      → redirects to {FRONTEND_URL}/auth/callback  (NOT with a token in the URL)
-
-4. Frontend's /auth/callback page immediately calls POST /api/auth/refresh
-      → reads the httpOnly cookie just set, returns a fresh access token
-        straight into memory
-```
-
-**Why the access token never appears in the redirect URL.** URLs end up
-in browser history and server access logs — putting a bearer token there
-means it lives on well past the moment it was needed. Landing on a
-callback page that immediately trades the httpOnly cookie for a token
-avoids ever putting a credential somewhere it'll be logged.
-
-**The `state` cookie is `SameSite=Lax`, not `Strict`.** This is
-deliberate, not an oversight — GitHub's redirect back to the callback URL
-is a cross-site *top-level navigation*. A `Strict` cookie would not be
-sent on that request at all, which would break the CSRF check the state
-parameter exists to perform. `Lax` is the correct setting for a cookie
-that specifically needs to survive exactly one cross-site redirect.
-
-### Find-or-create-or-link
-
-```
-1. profile.id already linked to a User      → log that user in
-2. no link, but a VERIFIED email matches
-   an existing password-based account        → link GitHub to it, log in
-3. neither                                    → create a new account
-```
-
-Step 2 only ever triggers on a **verified** email
-(`fetchPrimaryVerifiedGithubEmail` explicitly filters for
-`primary && verified`). This is the line that prevents account takeover:
-GitHub lets a user set any email as a *profile* field regardless of
-whether they own it, but the `/user/emails` endpoint's `verified` flag
-can't be spoofed the same way — it reflects GitHub's own verification,
-not something the OAuth app controls. Auto-linking on an unverified email
-would mean anyone could claim someone else's existing account just by
-typing their email into a GitHub profile.
-
-A GitHub user with no public/verified email at all still gets an account —
-`email` is `NOT NULL UNIQUE` on the `User` table, so one is synthesized:
-`{githubId}+{login}@users.noreply.github.com`, guaranteed unique by
-construction (GitHub's own numeric user ID is in it).
+That's the whole credential model: one encrypted PAT, no App
+registration, no installation flow, no token cache to invalidate.
 
 ## Middleware: `requireAuth`
 
@@ -150,18 +153,6 @@ into one generic 401 would mean a routine, expected token expiry looks
 identical to an actual security-relevant failure, and the frontend
 couldn't tell them apart to react differently.
 
-## GitHub tokens at rest
-
-A user's GitHub access token (needed for repo listing, cloning private
-repos, and reading files during framework detection) is stored
-**encrypted**, not plaintext, via `lib/crypto.ts`'s
-`encryptForStorage`/`decryptFromStorage` (AES, keyed by `ENCRYPTION_KEY`
-— see the [top-level README](../../../README.md)'s `install.sh` for how that key gets
-generated). Every place that reads it back out
-(`build-config.controller.ts`, `deployment.service.ts` for private-repo
-clones) decrypts it fresh, on demand — it's never held decrypted longer
-than the single operation that needs it.
-
 ## Sessions UI
 
 `GET /api/auth/sessions` lists every active `UserSession` for the current
@@ -176,7 +167,8 @@ password was changed gets kicked out too.
 
 | Method | Path | Auth required | Purpose |
 |---|---|---|---|
-| POST | `/api/auth/register` | No | Create an email/password account |
+| GET | `/api/auth/setup-status` | No | Has the admin account been created yet? |
+| POST | `/api/auth/setup` | No (once ever) | Create the single admin account; 409s forever after |
 | POST | `/api/auth/login` | No | Email/password login |
 | POST | `/api/auth/refresh` | No (cookie) | Exchange refresh cookie for a new access token |
 | POST | `/api/auth/logout` | No (cookie) | Revoke the current session |
@@ -184,10 +176,10 @@ password was changed gets kicked out too.
 | GET | `/api/auth/me` | Yes | Current user's profile |
 | GET | `/api/auth/sessions` | Yes | List active sessions |
 | DELETE | `/api/auth/sessions/:id` | Yes | Revoke one session |
-| POST | `/api/auth/change-password` | Yes | Change password (requires current password if one is set) |
-| GET | `/api/auth/github` | No | Start the GitHub OAuth flow |
-| GET | `/api/auth/github/callback` | No | GitHub redirects here |
+| POST | `/api/auth/change-password` | Yes | Change password (requires current password) |
+| PUT | `/api/auth/git-token` | Yes | Store the git Personal Access Token (encrypted) |
+| DELETE | `/api/auth/git-token` | Yes | Remove the stored token |
 
-All login/register/refresh routes are rate-limited
-(`loginRateLimiter`/`registerRateLimiter`/`refreshRateLimiter`) — see
+All login/setup/refresh routes are rate-limited
+(`loginRateLimiter`/`setupRateLimiter`/`refreshRateLimiter`) — see
 `middleware/rate-limiter.middleware.ts`.

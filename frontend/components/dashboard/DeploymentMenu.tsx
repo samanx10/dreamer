@@ -1,84 +1,168 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpCircle, Check, CircleStop, Copy, MoreHorizontal, Pin, PinOff, Rocket, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { MoreVertical, RotateCcw, Rocket } from "lucide-react";
-import { createDeployment, rollbackDeployment } from "@/lib/dashboard-api";
-import { ROLLBACK_TARGET_STATUSES } from "@/lib/dashboard-types";
+import { useState } from "react";
+import { AlertDialog } from "@/components/ui/AlertDialog";
+import { useCopy } from "@/components/ui/CopyButton";
+import { IconButton } from "@/components/ui/IconButton";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
+import { createDeployment, promoteDeployment, rollbackDeployment, setDeploymentPinned, stopDeployment } from "@/lib/dashboard-api";
 import type { Deployment } from "@/lib/dashboard-types";
-import { ConfirmModal } from "./ConfirmModal";
+import { useProject } from "@/lib/project-context";
+import {
+  CancelDescription,
+  canPromoteDeployment,
+  canStopDeployment,
+  isCancelable,
+  PromoteDescription,
+  rollbackBlockedReason,
+  RollbackDescription,
+  StopDescription,
+} from "./DeploymentActions";
 
-export function DeploymentMenu({ projectId, deployment }: { projectId: string; deployment: Deployment }) {
+/** Row actions for a deployment. Render it beside the row link, never inside it. */
+export function DeploymentMenu({
+  projectId,
+  deployment,
+  isCurrent,
+  onChanged,
+}: {
+  projectId: string;
+  deployment: Deployment;
+  /** The project's active deployment gets no "Roll back to this" or "Promote". */
+  isCurrent: boolean;
+  /** Called with the updated deployment after Stop, Promote, Pin or an instant rollback. */
+  onChanged?: (updated: Deployment) => void;
+}) {
   const router = useRouter();
+  const { refreshProject } = useProject();
   const [open, setOpen] = useState(false);
-  const [confirmingRollback, setConfirmingRollback] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState(false);
+  const [confirm, setConfirm] = useState<"rollback" | "promote" | "stop" | null>(null);
+  const { copied, copy } = useCopy();
 
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+  const rollbackReason = rollbackBlockedReason(deployment);
+  const canStop = canStopDeployment(deployment);
+  const cancelable = isCancelable(deployment);
+  const showPromote = canPromoteDeployment(deployment) && !isCurrent;
+
+  async function handleRedeploy() {
+    setPending(true);
+    try {
+      const created = await createDeployment(projectId, deployment.branch);
+      router.push(`/project/${projectId}/deployments/${created.id}`);
+    } catch {
+      // Reported by the mutation toast.
+      setPending(false);
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const canRollback = ROLLBACK_TARGET_STATUSES.includes(deployment.status) && Boolean(deployment.commitHash);
-
-  async function handleRedeploy(e: React.MouseEvent) {
-    e.stopPropagation();
-    setOpen(false);
-    const created = await createDeployment(projectId, deployment.branch);
-    router.push(`/project/${projectId}/deployments/${created.id}`);
   }
 
   async function handleRollback() {
-    const created = await rollbackDeployment(deployment.id);
-    router.push(`/project/${projectId}/deployments/${created.id}`);
+    const { deployment: target, mode } = await rollbackDeployment(deployment.id);
+    void refreshProject().catch(() => undefined);
+    if (mode === "instant") onChanged?.(target);
+    else router.push(`/project/${projectId}/deployments/${target.id}`);
+  }
+
+  async function handlePromote() {
+    const promoted = await promoteDeployment(deployment.id);
+    void refreshProject().catch(() => undefined);
+    onChanged?.(promoted);
+  }
+
+  async function handleTogglePin() {
+    setPending(true);
+    try {
+      onChanged?.(await setDeploymentPinned(deployment.id, !deployment.isPinned));
+    } catch {
+      // Reported by the mutation toast.
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleStop() {
+    const stopped = await stopDeployment(deployment.id);
+    onChanged?.(stopped);
+  }
+
+  async function handleCopy() {
+    if (!deployment.url) return;
+    if (await copy(deployment.url)) setTimeout(() => setOpen(false), 700);
   }
 
   return (
-    <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="p-1.5 text-zinc-500 hover:text-zinc-200 transition-colors"
-        aria-label="More actions"
+    <>
+      <Menu
+        open={open}
+        onOpenChange={setOpen}
+        trigger={<IconButton icon={MoreHorizontal} label={`Actions for ${deployment.slug}`} size="sm" loading={pending} />}
       >
-        <MoreVertical className="w-4 h-4" />
-      </button>
+        {showPromote && (
+          <MenuItem icon={ArrowUpCircle} onClick={() => setConfirm("promote")}>
+            Promote
+          </MenuItem>
+        )}
+        <MenuItem icon={Rocket} onClick={() => void handleRedeploy()} hint={deployment.branch}>
+          Redeploy
+        </MenuItem>
+        {!isCurrent && (
+          <MenuItem icon={RotateCcw} onClick={() => setConfirm("rollback")} disabled={Boolean(rollbackReason)} hint={rollbackReason?.short}>
+            Roll back to this
+          </MenuItem>
+        )}
+        <MenuItem
+          icon={copied ? Check : Copy}
+          onClick={() => void handleCopy()}
+          disabled={!deployment.url}
+          hint={deployment.url ? undefined : "No URL"}
+          closeOnClick={false}
+        >
+          {copied ? "Copied" : "Copy URL"}
+        </MenuItem>
+        <MenuItem icon={deployment.isPinned ? PinOff : Pin} onClick={() => void handleTogglePin()}>
+          {deployment.isPinned ? "Unpin" : "Pin"}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          icon={cancelable ? X : CircleStop}
+          tone="danger"
+          onClick={() => setConfirm("stop")}
+          disabled={!canStop}
+          hint={canStop ? undefined : "Not running"}
+        >
+          {cancelable ? "Cancel" : "Stop"}
+        </MenuItem>
+      </Menu>
 
-      {open && (
-        <div className="absolute right-0 mt-1 w-44 bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl shadow-black/50 py-1.5 z-20">
-          <button
-            onClick={handleRedeploy}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-900 transition-colors"
-          >
-            <Rocket className="w-3.5 h-3.5" />
-            Redeploy
-          </button>
-          {canRollback && (
-            <button
-              onClick={() => {
-                setOpen(false);
-                setConfirmingRollback(true);
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-900 transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Roll back to this
-            </button>
-          )}
-        </div>
-      )}
-
-      {confirmingRollback && (
-        <ConfirmModal
-          title="Roll back to this deployment?"
-          description={`This rebuilds commit ${deployment.commitHash?.slice(0, 7)} as a brand-new deployment with fresh build logs.`}
-          confirmLabel="Roll back"
-          onConfirm={handleRollback}
-          onClose={() => setConfirmingRollback(false)}
-        />
-      )}
-    </div>
+      <AlertDialog
+        open={confirm === "rollback"}
+        onOpenChange={(next) => !next && setConfirm(null)}
+        tone="default"
+        title="Roll back to this deployment?"
+        description={<RollbackDescription deployment={deployment} />}
+        confirmLabel="Roll back"
+        onConfirm={handleRollback}
+      />
+      <AlertDialog
+        open={confirm === "promote"}
+        onOpenChange={(next) => !next && setConfirm(null)}
+        tone="default"
+        title={`Promote ${deployment.slug}?`}
+        description={<PromoteDescription deployment={deployment} />}
+        confirmLabel="Promote"
+        onConfirm={handlePromote}
+      />
+      <AlertDialog
+        open={confirm === "stop"}
+        onOpenChange={(next) => !next && setConfirm(null)}
+        title={cancelable ? `Cancel ${deployment.slug}?` : `Stop ${deployment.slug}?`}
+        description={cancelable ? <CancelDescription /> : <StopDescription />}
+        confirmLabel={cancelable ? "Cancel deployment" : "Stop deployment"}
+        cancelLabel={cancelable ? "Keep it" : undefined}
+        onConfirm={handleStop}
+      />
+    </>
   );
 }

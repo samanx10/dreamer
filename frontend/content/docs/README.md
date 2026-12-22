@@ -1,11 +1,10 @@
-# Dreamer Local Engine Docs
+# Dreamer Docs
 
-Dreamer is a backend-heavy Vercel clone — GitHub import, automatic framework
-detection, a real build pipeline, and two independent deployment runtimes
-(static assets on MinIO, server-rendered apps as long-lived containers),
-all fronted by a routing-aware reverse proxy. This is the self-hosted
-version: everything below runs on your own VPS via Docker — no cloud
-provider account needed anywhere in the stack.
+Dreamer is a self-hosted PaaS that runs entirely on one box you
+own — GitHub import, automatic framework detection, a real build pipeline,
+and two independent deployment runtimes (static files on a MinIO object
+store, server-rendered apps as Docker containers), all fronted by a
+routing-aware reverse proxy behind nginx.
 
 This isn't a marketing site. It's the same documentation style you'd expect
 from Vite, Next.js, or Vercel's own docs — how each piece actually works,
@@ -14,18 +13,19 @@ yourself from these pages alone.
 
 ## Start here
 
-If you're new to the codebase, read these in order:
+If you're new to this system, read these in order:
 
 1. **[Architecture Overview](./architecture/overview.md)** — the whole
-   system in one page: every service, how they talk to each other, and the
-   full lifecycle of a request from `git push` to a live URL.
-2. **[Authentication](./auth/README.md)** — email/password and GitHub OAuth,
-   JWT access tokens, rotating refresh tokens, session management.
+   system in one page: every container, how they talk to each other, and
+   the full lifecycle of a request from `git push` to a live URL.
+2. **[Authentication](./auth/README.md)** — the single-admin model, the
+   one-time setup endpoint, JWT access tokens, rotating refresh tokens,
+   session management.
 3. **[Projects & the Import Wizard](./projects/README.md)** — turning a
    GitHub repo into a Project row: slugs, ownership, settings.
 4. **[Framework Detection](./framework-detection/README.md)** — how a repo
    gets turned into a build config: lazy directory fetching, the preset
-   table, the detection algorithm, and how a user overrides what was
+   table, the detection algorithm, and how you override what was
    auto-detected.
 5. **[Deployments](./deployments/overview.md)** — the shared pipeline both
    deployment types run through, then split into two from-scratch deep
@@ -33,26 +33,30 @@ If you're new to the codebase, read these in order:
    - **[Static deployments](./deployments/static-deployments.md)** — MinIO
      storage, how `reverse-proxy` serves it.
    - **[Dynamic (SSR) deployments](./deployments/dynamic-deployments.md)** —
-     the local Docker build/run pipeline, staged health-checked redeploys.
+     local image builds, health-checked container swaps.
 6. **[reverse-proxy](./reverse-proxy/README.md)** — the single ingress point
    for every deployed app, request by request.
 
 ## Other references
 
-- **[Getting your own instance running](../../../README.md)** — the
-  actual setup guide: `install.sh`, what it generates, what's manual
-  (a GitHub App, mainly), and the Phase 5 verification checklist.
+- **[Self-Hosting Guide](./SELF-HOSTING.md)** — installing and operating
+  the whole stack on your own VPS, from `install.sh` to day-2 operations.
 
-## The services, at a glance
+## The nine containers, at a glance
 
-| Service | What it does | Where it runs |
+| Service | What it does | Reachable from |
 |---|---|---|
-| `frontend` | The dashboard — Next.js | This VPS, behind nginx |
-| `api-server` | REST API + Socket.IO realtime gateway. The only thing that talks to Postgres directly. | This VPS |
-| `build-engine` | Clones a repo, builds it, and either uploads to MinIO (static) or `docker build`s a container image (dynamic). One container per build — launched on-demand with `docker run`, not a long-running service. | This VPS's own Docker daemon |
-| `reverse-proxy` | The single hostname every deployed app is reached through — routes each request to MinIO or to an app container based on what the database says. | This VPS |
-| Deployed apps | User code, either static files served from MinIO or a running container. | This VPS's own Docker daemon |
+| `nginx` | TLS termination for deployed apps + custom domains | The internet, `*.yourdomain.com` only |
+| `frontend` | The dashboard — Next.js | `127.0.0.1:3000` on the box only |
+| `api-server` | REST API + realtime gateway; owns the Docker build/run engine | `127.0.0.1:8000` on the box only |
+| `build-worker` | Dequeues build jobs, launches `build-engine` containers | Nothing external |
+| `build-engine` | *Not* a long-running service — launched fresh per build, exits when done | Nothing external |
+| `reverse-proxy` | Routes every deployed app's traffic to MinIO or to its app container | Nothing external (nginx proxies to it) |
+| `postgres` | Every Project, Deployment, User row | Nothing external |
+| `redis` | Build queue, log pub/sub, routing cache | Nothing external |
+| `minio` | Object storage for static deployment output | Nothing external |
 
-Postgres, Redis, and MinIO are shared infrastructure every service above
-talks to — all just containers on this same box, brought up by the
-top-level `docker-compose.yml`.
+The dashboard being loopback-only — reachable via an SSH tunnel, not a
+public hostname — is deliberate, not an oversight. See the
+[Architecture Overview](./architecture/overview.md) for why each surface
+of the system gets exactly the network exposure it needs and no more.

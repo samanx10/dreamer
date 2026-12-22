@@ -3,12 +3,54 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import {
+  BookOpen,
+  Boxes,
+  ChevronRight,
+  FileCode2,
+  FileText,
+  FolderGit2,
+  GitPullRequest,
+  Globe,
+  HardDrive,
+  KeyRound,
+  Laptop,
+  Network,
+  Rocket,
+  ScanSearch,
+  Server,
+  type LucideIcon,
+} from "lucide-react";
 import { docsGroups, docsManifest } from "@/lib/docs/docs-manifest";
+import { focusRing } from "@/components/ui/styles";
+import { cn } from "@/lib/utils";
 
 // Groups that default to collapsed once the viewport drops below this width.
 const AUTO_COLLAPSE_GROUPS = ["Core Concepts"];
 const AUTO_COLLAPSE_BREAKPOINT = 1024;
+
+const ICONS: Record<string, LucideIcon> = {
+  "": BookOpen,
+  architecture: Boxes,
+  auth: KeyRound,
+  projects: FolderGit2,
+  "framework-detection": ScanSearch,
+  deployments: Rocket,
+  "deployments/static": FileCode2,
+  "deployments/dynamic": Server,
+  "reverse-proxy": Network,
+  "wildcard-domains": Globe,
+  "self-hosting": HardDrive,
+  "local-setup": Laptop,
+  contributing: GitPullRequest,
+};
+
+const itemClass = cn(
+  "group/nav flex h-8 w-full min-w-0 items-center gap-2 rounded-control px-2 text-body text-text-muted",
+  "transition-colors duration-instant hover:bg-surface-hover hover:text-text",
+  "aria-[current=page]:bg-surface-hover aria-[current=page]:font-medium aria-[current=page]:text-text",
+  focusRing,
+);
 
 export function DocsSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -36,46 +78,64 @@ export function DocsSidebar({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   return (
-    <nav className="flex flex-col gap-6">
+    <nav aria-label="Docs" className="flex flex-col gap-5">
       {docsGroups.map((group) => {
-        const isCollapsed = collapsed[group] ?? false;
+        const docs = docsManifest.filter((d) => d.group === group);
+        const hasActive = docs.some((d) => pathname === (d.slug ? `/docs/${d.slug}` : "/docs"));
+        // Never hide the page you are on.
+        const isCollapsed = (collapsed[group] ?? false) && !hasActive;
+        const listId = `docs-group-${group.toLowerCase().replace(/\W+/g, "-")}`;
         return (
           <div key={group}>
             <button
               type="button"
               onClick={() => toggleGroup(group)}
-              className="flex items-center justify-between w-full px-3 mb-3 group"
+              aria-expanded={!isCollapsed}
+              aria-controls={listId}
+              className={cn(
+                "group mb-1 flex h-7 w-full items-center justify-between rounded-control px-2 text-micro uppercase tracking-wider text-text-subtle transition-colors duration-instant hover:text-text-muted",
+                focusRing,
+              )}
             >
-              <h3 className="text-xs font-semibold tracking-wider text-zinc-500 uppercase group-hover:text-zinc-300 transition-colors">
-                {group}
-              </h3>
+              {group}
               <ChevronRight
-                className={`w-3.5 h-3.5 text-zinc-600 transition-transform ${isCollapsed ? "" : "rotate-90"}`}
+                width={12}
+                height={12}
+                strokeWidth={2}
+                aria-hidden
+                className={cn(
+                  "transition-transform duration-fast motion-reduce:transition-none",
+                  !isCollapsed && "rotate-90",
+                )}
               />
             </button>
             {!isCollapsed && (
-              <div className="flex flex-col gap-0.5">
-                {docsManifest
-                  .filter((d) => d.group === group)
-                  .map((doc) => {
-                    const href = doc.slug ? `/docs/${doc.slug}` : "/docs";
-                    const isActive = pathname === href;
-                    return (
+              <ul id={listId} className="flex flex-col gap-px">
+                {docs.map((doc) => {
+                  const href = doc.slug ? `/docs/${doc.slug}` : "/docs";
+                  const isActive = pathname === href;
+                  const Icon = ICONS[doc.slug] ?? FileText;
+                  return (
+                    <li key={href}>
                       <Link
-                        key={href}
                         href={href}
                         onClick={onNavigate}
-                        className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
-                          isActive
-                            ? "bg-blue-500/10 text-blue-300 font-medium border border-blue-500/20"
-                            : "text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent"
-                        }`}
+                        aria-current={isActive ? "page" : undefined}
+                        className={itemClass}
                       >
-                        {doc.title}
+                        <Icon
+                          width={16}
+                          height={16}
+                          strokeWidth={1.75}
+                          aria-hidden
+                          className="shrink-0 text-text-subtle transition-colors duration-instant group-hover/nav:text-text group-aria-[current=page]/nav:text-accent"
+                        />
+                        <span className="min-w-0 flex-1 truncate">{doc.title}</span>
                       </Link>
-                    );
-                  })}
-              </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
         );

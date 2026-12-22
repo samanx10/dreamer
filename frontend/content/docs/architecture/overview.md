@@ -2,101 +2,120 @@
 
 ## The system, end to end
 
-Five services, all running as containers on the same VPS. Two of them
-(`frontend`, `api-server`) are the control plane — the dashboard you
-interact with. One (`build-engine`) is ephemeral compute that only
-exists for the duration of a single build, launched on-demand with
-`docker run`. One (`reverse-proxy`) is the always-on ingress every
-deployed app's traffic passes through. The last "service" isn't a
-service at all — it's whatever a user's own project becomes once
-deployed: either files in MinIO or a running Docker container, both
-entirely outside Dreamer's own runtime.
+![Dreamer Architecture](/docs-assets/Dreamer-Architecture.png)
 
-## Why a separate build-engine, and why a fresh container per build
+Nine containers, all on one box. Three of them (`frontend`, `api-server`,
+`build-worker`) are the control plane — the dashboard you interact with.
+One (`build-engine`) is ephemeral compute that only exists for the
+duration of a single build. One (`reverse-proxy`, behind `nginx`) is the
+always-on ingress every deployed app's traffic passes through. The last
+"service" isn't a service at all — it's whatever your own project becomes
+once deployed: either files in MinIO or a Docker container, both served
+without ever touching the control plane.
 
-Building an arbitrary user's repo means running `npm install` and
-`npm run build` for code you didn't write, with a package.json you don't
-control, potentially with a malicious `postinstall` script. That's not
-something to run inside `api-server`'s own process — a compromised build
-should not have access to `api-server`'s database credentials, its
-Redis connection, or any other tenant's data.
+The network posture is deliberately asymmetric:
 
-A fresh `build-engine` container per build is the isolation mechanism:
-its own filesystem, its own environment, that exits the moment the build
-finishes. `api-server` never runs untrusted code itself — it only ever
-`docker run`s an isolated container and waits for that container to
-report back over Redis pub/sub.
+| Surface | Exposure | Why |
+|---|---|---|
+| Dashboard (`frontend` + api-server) | **loopback only** (`127.0.0.1:3000`, `127.0.0.1:8000`) | This is where deployments get created/deleted and credentials live. No public hostname routes here at all — reached via SSH tunnel or VPN. |
+| Deployed apps + custom domains | **public**, via `*.yourdomain.com` and verified custom domains | The actual product surface — supposed to be reachable by anyone, same as any deployed website. |
+| Webhook receiver (`/api/webhooks/github`) | **public, but only that one path** — opt-in via `ENABLE_PUSH_DEPLOY=true` | The only reason the API would ever need a public hostname: GitHub delivering push events. Off by default. |
+
+See [`auth/README.md`](../auth/README.md) for how this maps onto the auth
+model.
+
+## Why builds run in throwaway containers
+
+Building an arbitrary repo means running `npm install` and `npm run build`
+for code you didn't write, with a package.json you don't control,
+potentially with a malicious `postinstall` script. That's not something to
+run inside `api-server`'s own process — a compromised build should not have
+access to its database credentials, its Redis connection, or anything else
+on the box.
+
+So each build gets its own container: `build-worker` dequeues a job from a
+BullMQ queue in Redis and issues a plain `docker run` (via the host daemon)
+launching the `build-engine` image as `dreamer-build-{deploymentId}` — its
+own isolated filesystem, everything it needs passed in as environment
+variables, exits the moment the build finishes. Nothing long-running shares
+a process with untrusted code.
 
 See [`deployments/overview.md`](../deployments/overview.md) for exactly
 what `build-engine` does once it's running.
 
-## Why Postgres + Redis are used for different things
+## Why Postgres, Redis, and MinIO are used for different things
 
 - **Postgres** is the durable source of truth — every `Project`,
   `Deployment`, `User`, `UserSession`, and `DeploymentLog` row lives here.
   Anything that needs to survive a restart, or that another part of the
   system needs to query later, goes here.
-- **Redis** is used for two things that are NOT durable state:
-  1. **Pub/sub** — `build-engine` publishes log lines and status updates
+- **Redis** is used for three things that are NOT durable state:
+  1. **The build queue** — BullMQ jobs sitting in Redis are what
+     `build-worker` dequeues; this decouples "user clicked Deploy" from
+     "a build actually starts," and gives you retries for free.
+  2. **Pub/sub** — `build-engine` publishes log lines and status updates
      to a channel named `deployment:{deploymentId}`; `api-server`
      subscribes and relays them to connected dashboard clients over
      Socket.IO, AND persists them to Postgres as it goes (see
      `realtime/log-relay.ts`). Redis here is a message bus, not storage —
      if no one's subscribed when a message publishes, it's gone; the
      Postgres write is what actually makes the log durable.
-  2. **A 30-second cache** in `reverse-proxy`, in front of the Postgres
-     query that resolves a subdomain to a deployment (see
+  3. **A 30-second cache** in `reverse-proxy`, in front of the Postgres
+     query that resolves a hostname to a deployment (see
      [`reverse-proxy/README.md`](../reverse-proxy/README.md)) — every
      single request to every deployed app would otherwise cost a
      Postgres round trip before it could even start proxying.
+- **MinIO** holds static deployment output under
+  `__outputs/{project-slug}/`. Serving files out of an object store means
+  "serving a deployed app" never touches `api-server`'s compute at all —
+  a spike in traffic to one deployed app can't degrade the dashboard.
 
 ## The full lifecycle of one deployment
 
 This is the thread that ties every other doc together. Follow a single
 deployment from click to live URL:
 
-1. **User clicks "Deploy"** in the dashboard (or hits `POST
+1. **You click "Deploy"** in the dashboard (or hit `POST
    /api/deployments`). `api-server`'s `deployment.service.ts` creates a
    `Deployment` row with status `QUEUED`, resolves the project's
-   configured (or user-overridden) env vars, and calls
-   `deploymentEngine.launchBuildTask()`.
-2. **`launchBuildTask()`** runs `docker run` on the `build-engine`
-   image, with everything that container needs (repo URL, branch,
-   install/build commands, `DEPLOYMENT_TYPE`, `FRAMEWORK`, env vars,
-   MinIO credentials) passed in as container env vars, and the host
-   Docker socket mounted in so a DYNAMIC build can run its own `docker
-   build`. The `Deployment` row transitions to `BUILDING`.
-3. **Inside the container**, `build-engine`'s `script.js` clones the
-   repo, checks out the right commit, and branches on `DEPLOYMENT_TYPE`:
-   - **STATIC**: `npm install` → `npm run build` → verify the output
-     directory exists → upload every file to MinIO under
-     `__outputs/{project-slug}/`.
+   configured env vars into a snapshot, and enqueues a BullMQ job.
+2. **`build-worker` dequeues the job**, decrypts the stored git token if
+   the repo is private (it must never sit in the persisted queue payload),
+   and calls `deploymentEngine.launchBuildTask()` — one `docker run`,
+   running the `build-engine` image with everything the task needs (repo
+   URL, branch, install/build commands, `DEPLOYMENT_TYPE`, `FRAMEWORK`,
+   env vars) as container overrides. The `Deployment` row transitions to
+   `BUILDING`.
+3. **Inside the container**, `build-engine`'s `script.js` clones the repo,
+   checks out the right commit, and branches on `DEPLOYMENT_TYPE`:
+   - **STATIC**: install → build → verify the output directory exists →
+     upload every file to MinIO under `__outputs/{project-slug}/`.
    - **DYNAMIC**: resolve a Dockerfile (the repo's own, or a generated
-     one) → `docker build` it, tagged locally — see
-     [`deployments/dynamic-deployments.md`](../deployments/dynamic-deployments.md).
-   Every log line and status change is published to Redis as it happens.
+     one) → build it locally against the host daemon → tag it
+     `dreamer-app:{project-slug}`. Every log line and status change is
+     published to Redis as it happens.
 4. **`api-server`'s `log-relay.ts`** is subscribed to that Redis channel
    the whole time — it persists each log line to Postgres and relays it
    over Socket.IO to anyone with the deployment's detail page open, live.
 5. **STATIC finishes here** — the last thing `build-engine` publishes is
    a `RUNNING` status with the deployment's public URL, and
    `Project.activeDeploymentId` is updated to point at it.
-   **DYNAMIC has one more hop**: `build-engine`'s job ends at "image
-   built locally" — it publishes an `image_ready` event instead. That
-   event triggers `handleImageReady()` back in `api-server`, which
-   `docker run`s the new image under a staging name, health-checks it,
-   and only then swaps it into place — this happens in `api-server`, not
-   `build-engine`, deliberately: the build container's job is done the
-   moment the image exists, and a compromised build container should
-   never be able to start/stop arbitrary containers on the host. Once
-   the swap completes, `api-server` transitions the deployment to
-   `RUNNING` itself.
+   **DYNAMIC has one more hop**: `build-engine`'s job ends at "image built"
+   — it publishes an `image_ready` event instead. That event triggers
+   `handleImageReady()` back in `api-server`, which starts the image as a
+   *staging* container, waits for it to pass an HTTP health check, then
+   swaps it in as `dreamer-app-{project-slug}` (see
+   [`deployments/dynamic-deployments.md`](../deployments/dynamic-deployments.md))
+   — this happens in `api-server`, not `build-engine`, deliberately: the
+   build container's job is producing an artifact, nothing more. Once the
+   swap completes, `api-server` transitions the deployment to `RUNNING`.
 6. **A visitor hits `https://{project-slug}.yourdomain.com`.**
-   `reverse-proxy` looks up that subdomain (Postgres, Redis-cached),
-   finds the project's `activeDeploymentId`, checks its `type`, and
-   proxies accordingly — straight to the MinIO path for STATIC, or to
-   the deployment's app container over the shared Docker network for
-   DYNAMIC.
+   `nginx` terminates TLS for the wildcard domain and forwards — original
+   `Host` header preserved — to `reverse-proxy`, which looks up that
+   hostname (Postgres, cached), finds the project's
+   `activeDeploymentId`, checks its `type`, and proxies accordingly —
+   straight to the MinIO path for STATIC, or to the deployment's app
+   container for DYNAMIC.
 
 Every step above is covered in far more depth in its own doc — this page
 is the map, not the territory.
@@ -110,14 +129,14 @@ just in application code. The full set:
 
 ```
 QUEUED → BUILDING → UPLOADING* → RUNNING
-                  ↘ STARTING†  ↗
-                  ↘ FAILED
-        (any of the above) → STOPPED
+                   ↘ STARTING†  ↗
+                   ↘ FAILED
+         (any of the above) → STOPPED
 ```
 
-\* `UPLOADING` is STATIC-only (the MinIO upload phase).
+\* `UPLOADING` is STATIC-only (the object-store upload phase).
 † `STARTING` is DYNAMIC-only — covers the window between "image built"
-and "new container passed its health check."
+and "container swapped in and confirmed healthy."
 
 This matters beyond bookkeeping: it's what makes `stopDeployment()` safe
 to call from any state without special-casing every possible current

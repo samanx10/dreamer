@@ -1,26 +1,32 @@
 "use client";
 
 import { useState } from "react";
-import { GitBranch, Lock, Search, Loader2 } from "lucide-react";
+import { Search, SearchX } from "lucide-react";
 import { searchPublicRepos, describeApiError, getErrorRequestId } from "@/lib/dashboard-api";
 import type { GithubRepoSummary } from "@/lib/dashboard-types";
 import { Button } from "@/components/ui/Button";
-import { Alert } from "@/components/ui/Alert";
+import { Callout } from "@/components/ui/Callout";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { REPO_LIST, RepoRow, repoCountLabel } from "./RepoRow";
 
 /**
- * Searches ANY public GitHub repo by name — deliberately separate from the
- * PAT-backed repo list above it (RepoPicker.tsx), not a filter on it: works
- * with no PAT at all, and covers repos the operator doesn't own/collaborate
- * on so they'd never show up in that list. See
- * docs/architecture/local-engine-auth-and-networking.md Decision 2.
+ * Search ANY public GitHub repo by name, separate from the token-backed repo
+ * list above it (RepoPicker.tsx), not a filter on it: it works with no token
+ * at all, and covers repos the token's account doesn't own, which would
+ * never show up in that list.
  *
- * Plain text query, not a URL paste — matches how the PAT-backed list works
- * (pick from names, not links), and the same repositoryId lands on the
- * project either way.
+ * A plain text query, not a URL paste: matches how the token-backed list
+ * works (pick from names, not links), and the same repositoryId lands on
+ * the project either way.
  */
 export function PublicRepoSearch({ onSelect }: { onSelect: (repo: GithubRepoSummary) => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GithubRepoSummary[] | null>(null);
+  // The query the shown results belong to, so editing the field doesn't
+  // rewrite the "no matches" message.
+  const [searchedQuery, setSearchedQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | undefined>(undefined);
@@ -33,6 +39,7 @@ export function PublicRepoSearch({ onSelect }: { onSelect: (repo: GithubRepoSumm
     setError(null);
     try {
       setResults(await searchPublicRepos(query.trim()));
+      setSearchedQuery(query.trim());
     } catch (err) {
       setError(describeApiError(err, "Failed to search GitHub repositories"));
       setErrorRequestId(getErrorRequestId(err));
@@ -43,56 +50,70 @@ export function PublicRepoSearch({ onSelect }: { onSelect: (repo: GithubRepoSumm
   }
 
   return (
-    <div className="mt-8">
-      <h2 className="text-sm font-medium text-zinc-300 mb-1">Import any public repository</h2>
-      <p className="text-xs text-zinc-500 mb-3">
-        Not yours, or no git token set? Search any public GitHub repo by name — you can deploy and redeploy it right
-        away.
-      </p>
+    <section aria-labelledby="public-repo-search-title" className="flex flex-col gap-3 border-t border-border pt-6">
+      <div className="flex flex-col gap-1">
+        <h2 id="public-repo-search-title" className="text-body-strong text-text">
+          Import a public repository
+        </h2>
+        <p className="text-body text-text-muted">
+          Not yours, or no git token set? Search any public GitHub repository by name and deploy it right away.
+          Public repositories need no token to clone.
+        </p>
+      </div>
 
-      <form onSubmit={handleSearch} className="relative mb-3">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search public repositories by name…"
-          className="w-full pl-9 pr-24 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-white text-sm placeholder:text-zinc-500 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-colors"
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          disabled={searching || !query.trim()}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1"
-        >
-          {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Search"}
+      <form onSubmit={handleSearch} role="search" className="flex gap-2">
+        <div className="relative flex-1">
+          <Search
+            width={14}
+            height={14}
+            strokeWidth={1.75}
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-subtle"
+          />
+          <Input
+            type="search"
+            name="public-repo-search"
+            aria-label="Search public repositories"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="owner/repo or a name"
+            className="pl-8"
+          />
+        </div>
+        <Button type="submit" variant="secondary" loading={searching} disabled={!query.trim()}>
+          Search
         </Button>
       </form>
 
+      <p className="sr-only" aria-live="polite">
+        {results ? `${repoCountLabel(results.length)} found` : ""}
+      </p>
+
       {error && (
-        <Alert variant="error" requestId={errorRequestId} className="mb-3">
+        <Callout tone="danger" title="Search failed" requestId={errorRequestId}>
           {error}
-        </Alert>
+        </Callout>
       )}
 
-      {results && (
-        <div className="border border-zinc-800 rounded-xl divide-y divide-zinc-800 overflow-hidden">
-          {results.length === 0 && (
-            <p className="text-sm text-zinc-500 px-4 py-6 text-center">No public repositories match &quot;{query}&quot;</p>
-          )}
-          {results.map((repo) => (
-            <div key={repo.repositoryId} className="flex items-center justify-between px-4 py-3.5 hover:bg-zinc-900/40 transition-colors">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <GitBranch className="w-4 h-4 text-zinc-500 shrink-0" />
-                <span className="text-sm font-medium text-zinc-100 truncate">{repo.fullName}</span>
-                {repo.isPrivate && <Lock className="w-3 h-3 text-zinc-500 shrink-0" />}
-              </div>
-              <Button variant="secondary" onClick={() => onSelect(repo)} className="shrink-0">
-                Import
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      {results &&
+        (results.length === 0 ? (
+          <EmptyState
+            size="inline"
+            icon={SearchX}
+            title="No public repositories found"
+            description={`Nothing matches "${searchedQuery}". Check the spelling, or search by owner/repo.`}
+          />
+        ) : (
+          <Card>
+            <ul className={REPO_LIST}>
+              {results.map((repo) => (
+                <RepoRow key={repo.repositoryId} repo={repo} onSelect={onSelect} />
+              ))}
+            </ul>
+          </Card>
+        ))}
+    </section>
   );
 }

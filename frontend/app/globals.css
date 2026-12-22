@@ -1,43 +1,327 @@
 @import "tailwindcss";
 
-:root {
+/*
+ * Theme variants follow html[data-theme], not prefers-color-scheme.
+ * Outside the app (landing, docs, auth) data-theme is always "dark".
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+/* Desktop sidebar collapsed (html[data-sidebar="collapsed"], set before paint). */
+@custom-variant collapsed (&:where([data-sidebar="collapsed"] [data-desktop-sidebar], [data-sidebar="collapsed"] [data-desktop-sidebar] *));
+
+/* ------------------------------------------------------------------ */
+/* Design tokens (design/DESIGN_SYSTEM.md §2, §5, §7). Dark default.   */
+/* ------------------------------------------------------------------ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* "Graphite": near-neutral greys, a blue accent, an inverted primary. */
+  --bg: oklch(0.145 0.002 260);
+  --surface: oklch(0.175 0.002 260);
+  --surface-raised: oklch(0.205 0.003 260);
+  --surface-hover: oklch(0.235 0.003 260);
+  --border: oklch(0.27 0.003 260);
+  --border-strong: oklch(0.34 0.004 260);
+  --border-input: oklch(0.5 0.004 260);
+  --text: oklch(0.97 0 0);
+  --text-muted: oklch(0.72 0.004 260);
+  --text-subtle: oklch(0.62 0.004 260);
+  --accent: oklch(0.68 0.17 250);
+  --accent-hover: oklch(0.74 0.15 250);
+  --accent-subtle: oklch(0.68 0.17 250 / 0.14);
+  --on-accent: oklch(0.16 0 0);
+  --primary: oklch(0.97 0 0);
+  --primary-hover: oklch(0.88 0 0);
+  --on-primary: oklch(0.16 0 0);
+  --success: oklch(0.74 0.17 150);
+  --success-subtle: oklch(0.74 0.17 150 / 0.14);
+  --warning: oklch(0.8 0.15 75);
+  --warning-subtle: oklch(0.8 0.15 75 / 0.14);
+  --danger: oklch(0.68 0.19 25);
+  --danger-subtle: oklch(0.68 0.19 25 / 0.14);
+  --focus-ring: var(--accent);
+  --overlay: oklch(0.1 0.002 260 / 0.6);
+
+  /* Elevation: in dark, depth comes mostly from lighter surfaces. */
+  --elevation-card: 0 0 0 0 transparent;
+  --elevation-popover: 0 8px 24px oklch(0.05 0.003 260 / 0.5), 0 1px 2px oklch(0.05 0.003 260 / 0.4);
+  --elevation-dialog: 0 24px 64px oklch(0.05 0.003 260 / 0.6), 0 2px 6px oklch(0.05 0.003 260 / 0.4);
+
+  /* Legacy values still used by landing, docs and auth pages. */
   --background: #000000;
   --foreground: #f4f4f5;
-  --accent: #0091ff;
-  --accent-glow: rgba(0, 145, 255, 0.15);
-  --border: #27272a;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: oklch(0.99 0 0);
+  --surface: oklch(1 0 0);
+  --surface-raised: oklch(1 0 0);
+  --surface-hover: oklch(0.965 0.002 260);
+  --border: oklch(0.92 0.003 260);
+  --border-strong: oklch(0.86 0.003 260);
+  --border-input: oklch(0.66 0.004 260);
+  --text: oklch(0.21 0.004 260);
+  --text-muted: oklch(0.48 0.006 260);
+  --text-subtle: oklch(0.55 0.006 260);
+  --accent: oklch(0.53 0.2 255);
+  --accent-hover: oklch(0.47 0.2 255);
+  --accent-subtle: oklch(0.53 0.2 255 / 0.1);
+  --on-accent: oklch(0.99 0 0);
+  --primary: oklch(0.21 0.004 260);
+  --primary-hover: oklch(0.3 0.004 260);
+  --on-primary: oklch(0.99 0 0);
+  --success: oklch(0.52 0.14 150);
+  --success-subtle: oklch(0.52 0.14 150 / 0.1);
+  --warning: oklch(0.55 0.13 65);
+  --warning-subtle: oklch(0.55 0.13 65 / 0.1);
+  --danger: oklch(0.55 0.2 25);
+  --danger-subtle: oklch(0.55 0.2 25 / 0.1);
+  /* Re-declared so nested [data-theme] containers resolve their own accent. */
+  --focus-ring: var(--accent);
+  --overlay: oklch(0.21 0.004 260 / 0.35);
+
+  --elevation-card: 0 1px 2px oklch(0.21 0.004 260 / 0.06);
+  --elevation-popover: 0 4px 16px oklch(0.21 0.004 260 / 0.1), 0 1px 2px oklch(0.21 0.004 260 / 0.06);
+  --elevation-dialog: 0 16px 48px oklch(0.21 0.004 260 / 0.16), 0 2px 6px oklch(0.21 0.004 260 / 0.08);
+}
+
+/* Build logs keep a dark terminal look in both themes. */
+:root {
+  --log-bg: oklch(0.13 0.002 260);
+  --log-surface: oklch(0.17 0.002 260);
+  --log-border: oklch(0.27 0.003 260);
+  --log-text: oklch(0.9 0.002 260);
+  --log-muted: oklch(0.66 0.004 260);
+  /* Fixed dark values (the dark theme's accent and status colours), so logs read the same in light. */
+  --log-info: oklch(0.68 0.17 250);
+  --log-success: oklch(0.74 0.17 150);
+  --log-warn: oklch(0.8 0.15 75);
+  --log-error: oklch(0.68 0.19 25);
+
+  /* Motion (§7). Exits run at about 75% of the enter duration. */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-fast-out: 105ms;
+  --dur-base: 200ms;
+  --dur-base-out: 150ms;
+  --dur-slow: 320ms;
 }
 
 @theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-input: var(--border-input);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-on-accent: var(--on-accent);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-danger: var(--danger);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-focus: var(--focus-ring);
+  --color-overlay: var(--overlay);
+  --color-log-bg: var(--log-bg);
+  --color-log-surface: var(--log-surface);
+  --color-log-border: var(--log-border);
+  --color-log-text: var(--log-text);
+  --color-log-muted: var(--log-muted);
+  --color-log-info: var(--log-info);
+  --color-log-success: var(--log-success);
+  --color-log-warn: var(--log-warn);
+  --color-log-error: var(--log-error);
+
+  /* Legacy (landing, docs) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-accent: var(--accent);
-  --color-accent-glow: var(--accent-glow);
-  --color-border: var(--border);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  /* Radius (§5). Named by role so Tailwind's rounded-sm/md/lg used on
+     landing and docs keep their default values. */
+  --radius-chip: 4px;
+  --radius-control: 4px;
+  --radius-card: 8px;
+  --radius-dialog: 12px;
+
+  /* Elevation (§5) */
+  --shadow-card: var(--elevation-card);
+  --shadow-popover: var(--elevation-popover);
+  --shadow-dialog: var(--elevation-dialog);
+
+  /* Easing (§7) */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout (§4) */
+  --container-content: 1120px;
+
+  /* Type scale (§3) */
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+  --text-micro--font-weight: 500;
+  --text-micro--letter-spacing: 0.01em;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 400;
+  --text-body: 13px;
+  --text-body--line-height: 20px;
+  --text-body--font-weight: 400;
+  --text-body-strong: 13px;
+  --text-body-strong--line-height: 20px;
+  --text-body-strong--font-weight: 500;
+  --text-lead: 14px;
+  --text-lead--line-height: 22px;
+  --text-lead--font-weight: 400;
+  --text-title-sm: 16px;
+  --text-title-sm--line-height: 24px;
+  --text-title-sm--font-weight: 600;
+  --text-title-sm--letter-spacing: -0.01em;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.015em;
+  --text-display: 28px;
+  --text-display--line-height: 34px;
+  --text-display--font-weight: 600;
+  --text-display--letter-spacing: -0.02em;
+}
+
+/* Durations (§7) */
+@utility duration-instant {
+  transition-duration: var(--dur-instant);
+}
+@utility duration-fast {
+  transition-duration: var(--dur-fast);
+}
+@utility duration-fast-out {
+  transition-duration: var(--dur-fast-out);
+}
+@utility duration-base {
+  transition-duration: var(--dur-base);
+}
+@utility duration-base-out {
+  transition-duration: var(--dur-base-out);
+}
+@utility duration-slow {
+  transition-duration: var(--dur-slow);
+}
+
+/* Z-index scale (§8) */
+@utility z-sticky {
+  z-index: 10;
+}
+@utility z-sidebar {
+  z-index: 20;
+}
+@utility z-topbar {
+  z-index: 30;
+}
+/* Spec says 40; raised above sheet and dialog because menus and selects are
+   portaled and must stay visible when opened inside a Sheet or Dialog. */
+@utility z-popover {
+  z-index: 65;
+}
+@utility z-sheet {
+  z-index: 50;
+}
+@utility z-dialog {
+  z-index: 60;
+}
+@utility z-palette {
+  z-index: 70;
+}
+@utility z-toast {
+  z-index: 80;
+}
+@utility z-tooltip {
+  z-index: 90;
+}
+
+/* Numbers that get compared line up. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), sans-serif;
   overflow-x: hidden;
 }
 
-/* Hide scrollbar for all browsers */
-html {
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE/Edge */
+/* Inside the app (html[data-app], set before paint) the page uses tokens. */
+html[data-app] body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* The document is the app's scroller: reserve the scrollbar's width so the
+   header and Deploy button don't shift between short and long pages. */
+html[data-app] {
+  scrollbar-gutter: stable;
+}
+
+html[data-app] :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+html[data-app] :where(p) {
+  text-wrap: pretty;
+}
+
+/* Scrollbars: thin and token-coloured everywhere, marketing pages included. */
+html,
+html * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  -ms-overflow-style: auto;
 }
 
 ::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Opera */
+  display: block;
+  width: 8px;
+  height: 8px;
 }
 
-/* Utility: show scrollbar only when needed (e.g. terminal logs) */
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-input);
+  background-clip: padding-box;
+}
+
+/* Utility: show a scrollbar only where needed (e.g. terminal logs). */
 .scrollbar-visible {
   scrollbar-width: thin;
+  scrollbar-color: var(--log-border) transparent;
   -ms-overflow-style: auto;
 }
 
@@ -51,70 +335,62 @@ html {
 }
 
 .scrollbar-visible::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--log-border);
   border-radius: 3px;
 }
 
-/* Authenticated pages opt into a thin custom scrollbar. */
-html.authenticated-scrollbar,
-body.authenticated-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: #3f3f46 transparent;
-  -ms-overflow-style: auto;
-}
-
-html.authenticated-scrollbar::-webkit-scrollbar,
-body.authenticated-scrollbar::-webkit-scrollbar {
-  display: block;
+/* Status light: the signature element (§9 StatusPill). */
+.status-light {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
   width: 8px;
   height: 8px;
-}
-
-html.authenticated-scrollbar::-webkit-scrollbar-track,
-body.authenticated-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-html.authenticated-scrollbar::-webkit-scrollbar-thumb,
-body.authenticated-scrollbar::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #52525b, #3f3f46);
   border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
+  background: currentColor;
 }
 
-html.authenticated-scrollbar::-webkit-scrollbar-thumb:hover,
-body.authenticated-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #71717a, #52525b);
-  background-clip: padding-box;
+.status-light[data-kind="hollow"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
-/* Custom animations and utilities */
-@keyframes pulse-glow {
-  0%, 100% {
-    opacity: 0.5;
-    box-shadow: 0 0 15px rgba(0, 145, 255, 0.2);
+.status-light[data-kind="pulse"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  animation: status-pulse 1.6s var(--ease-enter) infinite;
+}
+
+@keyframes status-pulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
   }
-  50% {
-    opacity: 1;
-    box-shadow: 0 0 30px rgba(0, 44, 133, 0.4);
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
   }
 }
 
-.animate-pulse-glow {
-  animation: pulse-glow 3s infinite;
+@media (prefers-reduced-motion: reduce) {
+  .status-light[data-kind="pulse"]::after {
+    animation: none;
+    opacity: 0.3;
+    transform: none;
+    inset: -3px;
+  }
 }
 
-.bg-grid-pattern {
-  background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-}
-
-:root {
-  --radius-card: 10px;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+/* Command palette group headings (cmdk renders these). */
+[cmdk-group-heading] {
+  padding: 8px 8px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-subtle);
 }
 
 @keyframes fade-in {
@@ -129,5 +405,25 @@ body.authenticated-scrollbar::-webkit-scrollbar-thumb:hover {
 }
 
 .animate-in {
-  animation: fade-in 0.25s var(--ease-out);
+  animation: fade-in var(--dur-base) var(--ease-enter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in {
+    animation: none;
+  }
+}
+
+/* Guest-only pages wait for the session check when this browser had a
+   session (lib/session-hint.ts). Revealed after 4s regardless, so a failed
+   script can never leave the page blank. */
+html[data-auth-pending] [data-guest-only] {
+  visibility: hidden;
+  animation: guest-reveal 0s 4s forwards;
+}
+
+@keyframes guest-reveal {
+  to {
+    visibility: visible;
+  }
 }

@@ -1,20 +1,36 @@
+import { cn } from "@/lib/utils";
 import { MetricChangeBadge } from "./MetricChangeBadge";
 
 interface MetricStatCardProps {
   label: string;
   value: string;
+  /** Small unit after the number ("ms", "%"). */
+  unit?: string;
+  /** Exact value for the hover title when `value` is compact ("12.4K"). */
+  exact?: string;
   change: number | null;
   invert?: boolean;
+  /** Volume metric: the change is shown without good/bad colour. */
+  neutral?: boolean;
+  periodLabel: string;
+  className?: string;
 }
 
-export function MetricStatCard({ label, value, change, invert }: MetricStatCardProps) {
+/**
+ * One headline number in the metrics strip. A cell, not a card: the strip
+ * is the card and cells are divided by hairlines. Render inside a <dl>.
+ */
+export function MetricStatCard({ label, value, unit, exact, change, invert, neutral, periodLabel, className }: MetricStatCardProps) {
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/40 px-5 py-4 flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-zinc-500">{label}</span>
-      <div className="flex items-baseline gap-2 flex-wrap">
-        <span className="text-2xl font-bold tracking-tight text-zinc-100">{value}</span>
-        <MetricChangeBadge value={change} invert={invert} />
-      </div>
+    <div className={cn("flex min-w-0 flex-col gap-1 border-border p-4", className)}>
+      <dt className="text-caption text-text-muted">{label}</dt>
+      <dd className="flex flex-col gap-1">
+        <span className="text-display text-text tabular" title={exact}>
+          {value}
+          {unit && <span className="ml-0.5 text-lead text-text-muted">{unit}</span>}
+        </span>
+        <MetricChangeBadge value={change} invert={invert} neutral={neutral} periodLabel={periodLabel} />
+      </dd>
     </div>
   );
 }

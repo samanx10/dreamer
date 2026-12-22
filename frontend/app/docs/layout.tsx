@@ -6,13 +6,24 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
   const searchIndex = buildDocsSearchIndex();
 
   return (
-    <div className="min-h-screen bg-black text-zinc-100 font-sans">
+    <div className="min-h-screen bg-bg font-sans text-text">
+      <a
+        href="#docs-content"
+        className="sr-only z-50 rounded-control bg-surface-raised px-3 py-2 text-body text-text focus:not-sr-only focus:fixed focus:left-4 focus:top-2"
+      >
+        Skip to content
+      </a>
       <DocsHeader searchIndex={searchIndex} />
-      <div className="max-w-[1400px] mx-auto px-6 pt-16 flex gap-12">
-        <aside className="hidden md:block w-64 shrink-0 py-10 sticky top-16 self-start max-h-[calc(100vh-4rem)] overflow-y-auto">
+      <div className="mx-auto flex max-w-[1440px]">
+        <aside
+          aria-label="Documentation"
+          className="sticky top-12 hidden h-[calc(100vh-3rem)] w-64 shrink-0 overflow-y-auto border-r border-border px-3 py-6 md:block"
+        >
           <DocsSidebar />
         </aside>
-        <main className="flex-1 min-w-0 py-10">{children}</main>
+        <main id="docs-content" className="min-w-0 flex-1 px-5 py-8 md:px-10 lg:px-12">
+          {children}
+        </main>
       </div>
     </div>
   );

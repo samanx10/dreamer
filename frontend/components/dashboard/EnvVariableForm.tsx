@@ -1,11 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type ClipboardEvent, type FormEvent } from "react";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { TextareaField, TextField } from "@/components/ui/Input";
+import { Switch } from "@/components/ui/Switch";
 import type { EnvironmentTarget, EnvVariable } from "@/lib/dashboard-types";
-import { Button } from "../ui/Button";
-import { describeApiError } from "@/lib/dashboard-api";
+import { ENVIRONMENT_LABEL } from "./EnvVariableRow";
 
 const ALL_ENVIRONMENTS: EnvironmentTarget[] = ["PRODUCTION", "PREVIEW", "DEVELOPMENT"];
+
+// Mirrors the API's env-variables.types.ts (ENV_KEY_REGEX and
+// RESERVED_ENV_KEY_PREFIXES) so the form can say what's wrong before the
+// request. The API stays the authority.
+const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const RESERVED_PREFIXES = [
+  "AWS_",
+  "GIT_",
+  "REDIS_",
+  "DEPLOYMENT_",
+  "PROJECT_",
+  "ROOT_DIRECTORY",
+  "INSTALL_COMMAND",
+  "BUILD_COMMAND",
+  "OUTPUT_DIRECTORY",
+  "COMMIT_HASH",
+  "BRANCH",
+];
 
 export interface EnvVariableFormValues {
   key: string;
@@ -15,15 +36,36 @@ export interface EnvVariableFormValues {
   description: string;
 }
 
-export function EnvVariableForm({
+function keyError(key: string, existingKeys: string[]): string | undefined {
+  if (!key) return "Enter a key.";
+  if (!KEY_PATTERN.test(key)) return "Use letters, numbers and underscores, and don't start with a number.";
+  const upper = key.toUpperCase();
+  const reserved = RESERVED_PREFIXES.find((prefix) => upper.startsWith(prefix));
+  if (reserved) return `Names starting with ${reserved} are reserved by the platform.`;
+  if (existingKeys.includes(key)) return `${key} already exists. Edit it instead.`;
+  return undefined;
+}
+
+/**
+ * Add or edit one variable in a Dialog. API failures are reported by the
+ * mutation toast and the dialog stays open with the values kept. Remount
+ * (change `key`) for each open so the fields start fresh.
+ */
+export function EnvVariableDialog({
+  open,
+  onOpenChange,
   initial,
+  existingKeys,
   onSubmit,
-  onCancel,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   initial?: EnvVariable;
+  /** Keys already in the project, for the duplicate check when adding. */
+  existingKeys: string[];
   onSubmit: (values: EnvVariableFormValues) => Promise<void>;
-  onCancel: () => void;
 }) {
+  const formId = useId();
   const isEditing = Boolean(initial);
 
   const [key, setKey] = useState(initial?.key ?? "");
@@ -32,112 +74,147 @@ export function EnvVariableForm({
   const [isSecret, setIsSecret] = useState(initial?.isSecret ?? true);
   const [description, setDescription] = useState(initial?.description ?? "");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [keyTouched, setKeyTouched] = useState(false);
+  const [attempted, setAttempted] = useState(false);
 
-  function toggleEnvironment(env: EnvironmentTarget) {
-    setEnvironments((prev) => (prev.includes(env) ? prev.filter((e) => e !== env) : [...prev, env]));
+  const keyProblem = isEditing ? undefined : keyError(key.trim(), existingKeys);
+  const valueProblem = !isEditing && value === "" ? "Enter a value." : undefined;
+  const environmentsProblem = environments.length === 0 ? "Choose at least one environment." : undefined;
+  // Keeping the stored secret when the field is left empty.
+  const keepsSecret = isEditing && Boolean(initial?.isSecret);
+
+  function setEnvironment(env: EnvironmentTarget, on: boolean) {
+    setEnvironments((prev) => (on ? ALL_ENVIRONMENTS.filter((e) => e === env || prev.includes(e)) : prev.filter((e) => e !== env)));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (environments.length === 0) {
-      setError("Select at least one environment");
-      return;
+  /** Pasting "KEY=value" into the key field fills both fields. */
+  function handleKeyPaste(event: ClipboardEvent<HTMLInputElement>) {
+    if (isEditing) return;
+    const text = event.clipboardData.getData("text").trim();
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/.exec(text);
+    if (!match || text.includes("\n")) return;
+    event.preventDefault();
+    let pasted = match[2];
+    if ((pasted.startsWith('"') && pasted.endsWith('"')) || (pasted.startsWith("'") && pasted.endsWith("'"))) {
+      pasted = pasted.slice(1, -1);
     }
+    setKey(match[1]);
+    setValue(pasted);
+    setKeyTouched(true);
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setAttempted(true);
+    if (keyProblem || valueProblem || environmentsProblem) return;
     setSubmitting(true);
-    setError(null);
     try {
-      await onSubmit({ key, value, environments, isSecret, description });
-    } catch (err) {
-      setError(describeApiError(err, "Something went wrong. Please try again."));
+      await onSubmit({ key: key.trim(), value, environments, isSecret, description: description.trim() });
+    } catch {
+      // Reported by the mutation toast; the dialog keeps the values.
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-zinc-950/80 rounded-2xl border border-zinc-800 p-5 flex flex-col gap-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-medium text-zinc-400 mb-1.5">Key</label>
-          <input
-            required
-            disabled={isEditing}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="DATABASE_URL"
-            className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-white text-sm font-mono placeholder:text-zinc-500 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 disabled:opacity-60 transition-colors"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-            Value{" "}
-            {isEditing && <span className="text-zinc-600">(leave blank to keep the current value)</span>}
-          </label>
-          <input
-            required={!isEditing}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            type={isSecret ? "password" : "text"}
-            className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-white text-sm font-mono focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-colors"
-          />
-        </div>
-      </div>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!submitting) onOpenChange(next);
+      }}
+      size="lg"
+      title={isEditing ? `Edit ${initial?.key}` : "Add environment variable"}
+      description={
+        isEditing
+          ? "Changes apply to the next deployment."
+          : "Encrypted at rest and passed to your builds. Tip: paste KEY=value into the key field."
+      }
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form={formId} loading={submitting}>
+            {isEditing ? "Save variable" : "Add variable"}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+        <TextField
+          label="Key"
+          mono
+          autoFocus={!isEditing}
+          autoComplete="off"
+          spellCheck={false}
+          name="env-variable-key"
+          data-1p-ignore
+          data-lpignore="true"
+          data-form-type="other"
+          placeholder="DATABASE_URL"
+          value={key}
+          disabled={isEditing}
+          onChange={(event) => setKey(event.target.value)}
+          onBlur={() => setKeyTouched(true)}
+          onPaste={handleKeyPaste}
+          helper={isEditing ? "Keys can't be renamed. Delete the variable and add a new one instead." : undefined}
+          error={(keyTouched || attempted) && keyProblem ? keyProblem : undefined}
+        />
 
-      <div>
-        <label className="block text-xs font-medium text-zinc-400 mb-1.5">Environments</label>
-        <div className="flex gap-3">
-          {ALL_ENVIRONMENTS.map((env) => (
-            <label key={env} className="flex items-center gap-1.5 text-sm text-zinc-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
+        <TextareaField
+          label="Value"
+          mono
+          rows={3}
+          autoComplete="off"
+          spellCheck={false}
+          name="env-variable-value"
+          data-1p-ignore
+          data-lpignore="true"
+          data-form-type="other"
+          autoFocus={isEditing}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          placeholder={keepsSecret ? "Leave empty to keep the current value" : undefined}
+          helper={keepsSecret ? "The current value stays unless you type a new one." : undefined}
+          error={attempted ? valueProblem : undefined}
+        />
+
+        <fieldset className="flex flex-col gap-3" aria-describedby={`${formId}-env-help`}>
+          <legend className="text-body-strong text-text">Environments</legend>
+          <p id={`${formId}-env-help`} className="-mt-2 text-caption text-text-subtle">
+            Production is the production branch; Preview is every other branch.
+          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+            {ALL_ENVIRONMENTS.map((env) => (
+              <Switch
+                key={env}
+                label={ENVIRONMENT_LABEL[env]}
                 checked={environments.includes(env)}
-                onChange={() => toggleEnvironment(env)}
-                className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-blue-500 focus:ring-blue-500/50 focus:ring-offset-0"
+                onCheckedChange={(on) => setEnvironment(env, on)}
+                className="flex-row-reverse justify-end"
               />
-              {env[0] + env.slice(1).toLowerCase()}
-            </label>
-          ))}
-        </div>
-      </div>
+            ))}
+          </div>
+          {attempted && environmentsProblem && <p className="text-caption text-danger">{environmentsProblem}</p>}
+        </fieldset>
 
-      <label className="flex items-center gap-2.5 cursor-pointer select-none">
-        <input
-          type="checkbox"
+        <Switch
+          label="Secret"
+          description="Masked in the dashboard. Revealing it is rate limited."
           checked={isSecret}
-          onChange={(e) => setIsSecret(e.target.checked)}
-          className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-blue-500 focus:ring-blue-500/50 focus:ring-offset-0"
+          onCheckedChange={setIsSecret}
+          className="flex-row-reverse justify-end"
         />
-        <span className="text-sm text-zinc-300">Secret (mask this value in the dashboard)</span>
-      </label>
 
-      <div>
-        <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-          Description <span className="text-zinc-600">(optional)</span>
-        </label>
-        <input
+        <TextField
+          label="Description"
+          hint="Optional"
+          maxLength={500}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-white text-sm focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-colors"
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="What this is for"
         />
-      </div>
-
-      {error && (
-        <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>
-      )}
-
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={submitting}
-          className="px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-50"
-        >
-          Cancel
-        </button>
-        <Button variant="primary" type="submit" loading={submitting}>
-          {isEditing ? "Save changes" : "Add variable"}
-        </Button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   );
 }

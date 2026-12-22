@@ -20,15 +20,16 @@ export function ProjectProvider({
 
 /**
  * Throws, rather than returning null, if called outside the provider — every
- * page under app/project/[projectId]/ is guaranteed to be inside it (the
+ * page under app/(app)/project/[projectId]/ is guaranteed to be inside it (the
  * layout never renders children until the project has loaded), so a null
- * return would just push an unobservable "is it null?" check into every
- * page. A loud error in dev is more useful than a silent one at runtime.
+ * return here would just push an "is it null?" check into six different
+ * pages that can never actually observe a null in practice. A loud error in
+ * dev is more useful than a silent one at runtime.
  */
 export function useProject(): ProjectContextValue {
   const ctx = useContext(ProjectContext);
   if (!ctx) {
-    throw new Error("useProject() must be used within app/project/[projectId]/layout.tsx's <ProjectProvider>");
+    throw new Error("useProject() must be used within app/(app)/project/[projectId]/layout.tsx's <ProjectProvider>");
   }
   return ctx;
 }

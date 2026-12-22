@@ -7,6 +7,7 @@ export type DeploymentStatus =
   | "UPLOADING"
   | "STARTING"
   | "RUNNING"
+  | "READY"
   | "SLEEPING"
   | "WAKING"
   | "STOPPED"
@@ -52,13 +53,14 @@ export interface Project {
   installCommand: string | null;
   outputDirectory: string | null;
   rootDirectory: string | null;
-  // Read-only labels of what the new-project wizard detected at creation
-  // time (see docs/framework-detection/README.md).
+  // NEW — read-only labels of what the new-project wizard detected at
+  // creation time. See the build-config detection guide.
   detectedFramework: Framework | null;
   detectedDeploymentType: DeploymentType | null;
   autoDeployEnabled: boolean;
-  // Whether a push can actually trigger a deploy right now: the project
-  // has a linked repositoryId.
+  // Whether a push can trigger a deploy: the project has a linked
+  // repositoryId. Push-to-deploy itself also needs ENABLE_PUSH_DEPLOY and
+  // GITHUB_WEBHOOK_SECRET on the server, which the API doesn't report here.
   autoDeployReady: boolean;
   repositoryId: number | null;
 }
@@ -108,6 +110,13 @@ export interface Deployment {
   deployedAt: string | null;
   stoppedAt: string | null;
   createdAt: string;
+  /** Retention never deletes a pinned deployment's output. */
+  isPinned: boolean;
+  /** Set once retention deleted the output; it can then only be rebuilt. */
+  outputDeletedAt: string | null;
+  promotedAt: string | null;
+  /** Rollback (or promote, when READY) switches to it without a rebuild. */
+  instantRollbackAvailable: boolean;
 }
 
 // Mirrors PublicStateTransition.
@@ -148,13 +157,16 @@ export interface EnvVariable {
 }
 
 export const ACTIVE_STATUSES: DeploymentStatus[] = ["QUEUED", "BUILDING", "UPLOADING", "STARTING"];
-export const TERMINAL_STATUSES: DeploymentStatus[] = ["RUNNING", "STOPPED", "FAILED", "CANCELLED"];
+export const TERMINAL_STATUSES: DeploymentStatus[] = ["RUNNING", "READY", "STOPPED", "FAILED", "CANCELLED"];
 
 // Mirrors deployment.service.ts's NON_STOPPABLE_STATUSES exactly.
 export const NON_STOPPABLE_STATUSES: DeploymentStatus[] = ["STOPPED", "FAILED", "CANCELLED"];
 
 // Mirrors deployment.service.ts's ROLLBACK_TARGET_STATUSES.
-export const ROLLBACK_TARGET_STATUSES: DeploymentStatus[] = ["RUNNING", "STOPPED"];
+export const ROLLBACK_TARGET_STATUSES: DeploymentStatus[] = ["RUNNING", "READY", "STOPPED"];
+
+// Mirrors RollbackMode: instant switched the live pointer, rebuild queued a new deployment.
+export type RollbackMode = "instant" | "rebuild";
 
 // ---------------------------------------------------------------------------
 // New-project wizard types
@@ -167,13 +179,10 @@ export interface RepoEntry {
   type: "file" | "dir";
 }
 
-// Mirrors the repo shape listReposHandler/searchPublicReposHandler return.
-// One operator-wide PAT model (see
-// docs/architecture/local-engine-auth-and-networking.md): a repo from the
-// operator's own PAT vs. any public repo searched by name are functionally
-// identical from here on — both work for manual deploy/redeploy immediately,
-// and for push-to-deploy once GITHUB_WEBHOOK_SECRET + ENABLE_PUSH_DEPLOY are
-// configured.
+// Mirrors the repo shape listReposHandler/searchPublicReposHandler return:
+// repos the stored personal access token can see, or public search results.
+// Either works for manual deploys, and for push-to-deploy once
+// GITHUB_WEBHOOK_SECRET + ENABLE_PUSH_DEPLOY are configured.
 export interface GithubRepoSummary {
   repositoryId: number;
   fullName: string;
@@ -189,10 +198,12 @@ export interface RepoBranch {
   isDefault: boolean;
 }
 
-// Mirrors FrameworkPresetId from api-server/src/build-config/framework-presets.ts.
+// Mirrors FrameworkPresetId from the API's src/build-config/framework-presets.ts.
 // Kept as a plain string union here (not imported — the frontend has no
-// access to the API's TS source) so preset changes surface in this file's
-// type-checking instead of silently becoming "any string is valid".
+// access to the API's TS source) so adding a new preset on the backend
+// only breaks this file's type-checking if the frontend genuinely needs to
+// know about it (e.g. to render a distinct icon), rather than silently
+// becoming "any string is valid" the way an un-typed string would.
 export type FrameworkPresetId =
   | "nextjs-static"
   | "nextjs-ssr"
@@ -236,7 +247,9 @@ export type MetricsRange = "1h" | "24h" | "7d" | "30d";
 export interface MetricsSeriesPoint {
   timestamp: string;
   requests: number;
-  visitors: number;
+  visits: number;
+  /** @deprecated Same value as visits; older APIs only send this. */
+  visitors?: number;
   status2xx: number;
   status3xx: number;
   status4xx: number;
@@ -247,7 +260,9 @@ export interface MetricsSeriesPoint {
 
 export interface MetricTotals {
   requests: number;
-  visitors: number;
+  visits: number;
+  /** @deprecated Same value as visits. */
+  visitors?: number;
   status2xx: number;
   status3xx: number;
   status4xx: number;
@@ -262,7 +277,9 @@ export interface MetricTotals {
 // "—", never as 0% or an arrow.
 export interface MetricComparison {
   requests: number | null;
-  visitors: number | null;
+  visits: number | null;
+  /** @deprecated Same value as visits. */
+  visitors?: number | null;
   errorRate: number | null;
   avgResponseTimeMs: number | null;
 }

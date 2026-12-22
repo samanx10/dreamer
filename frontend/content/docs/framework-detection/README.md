@@ -32,10 +32,10 @@ export async function listRepoDirectory(
 ): Promise<RepoEntry[]>
 ```
 
-The root-directory picker calls this **once per folder the user actually
-expands** — not a recursive walk of the entire tree up front. A repo with
+The root-directory picker calls this **once per folder you actually
+expand** — not a recursive walk of the entire tree up front. A repo with
 thousands of files costs the picker exactly as many API calls as the
-number of folders a user actually clicked into, not one call per file in
+number of folders you actually clicked into, not one call per file in
 the repo. This is the "lazy loading" the picker is built around: cheap
 for a huge repo, and it naturally respects GitHub's API rate limits
 instead of trying to prefetch everything speculatively.
@@ -60,6 +60,11 @@ type-safe wrapper around — narrowed deliberately to `{ name, path, type }`
 (dropping the dozen-plus other fields GitHub actually returns), so a
 future GitHub API response shape change can't silently leak unexpected
 fields through to the frontend.
+
+All of these calls authenticate with the same stored Personal Access
+Token used everywhere else (see [`auth/README.md`](../auth/README.md)) —
+public repos work without one; private repos are detected through the
+same token that will later clone them.
 
 ## The preset table
 
@@ -105,17 +110,13 @@ Two entries are worth calling out specifically:
   `dist/<project-name>` — a segment this system has no way to know without
   actually parsing `angular.json`. Rather than guess a project name it
   doesn't have, the preset ships a plausible default and leaves it for
-  the user to confirm or correct in the wizard.
+  you to confirm or correct in the wizard.
 
-Every preset intentionally defaults `requiresUnsupportedRuntime: false`
-today (this used to be `true` for `nextjs-ssr` before dynamic
-SSR support existed — see
-[`../deployments/dynamic-deployments.md`](../deployments/dynamic-deployments.md)).
-`nuxt` is currently the one framework still flagged
-`requiresUnsupportedRuntime: true` — Nuxt/Vue's dynamic runtime isn't
-wired up yet, so the wizard surfaces a blocking notice instead of
-silently producing a deployment that builds successfully and then 404s
-on every route.
+Every preset defaults `requiresUnsupportedRuntime: false` except one:
+**`nuxt` is still flagged `requiresUnsupportedRuntime: true`** — Nuxt/Vue's
+dynamic runtime has no Dockerfile template yet, so the wizard surfaces a
+blocking notice instead of silently producing a deployment that builds
+successfully and then 404s on every route.
 
 ## The detection algorithm
 
@@ -143,8 +144,8 @@ out. It checks signals in a fixed order, strongest first:
 
 **Why config files are checked before dependencies.** A config file can't
 lie about what build tool is actually wired up — if `vite.config.ts`
-exists, Vite is genuinely building this project, full stop, regardless
-of what happens to be listed (or not listed, in an unusual monorepo
+exists, Vite is genuinely building this project, full stop, regardless of
+what happens to be listed (or not listed, in an unusual monorepo
 hoisting setup) in `package.json`. Dependencies are one level less
 certain: a leftover dependency from a migration, or a dependency hoisted
 up from a workspace root, can point at a framework that isn't actually
@@ -190,9 +191,9 @@ which install command to actually use:
 ```ts
 const LOCKFILE_TO_PACKAGE_MANAGER = [
   { lockfile: 'pnpm-lock.yaml',    info: { id: 'pnpm', installCommand: 'pnpm install --frozen-lockfile' } },
-  { lockfile: 'yarn.lock',         info: { id: 'yarn', installCommand: 'yarn install --frozen-lockfile' } },
-  { lockfile: 'bun.lockb',         info: { id: 'bun',  installCommand: 'bun install' } },
-  { lockfile: 'package-lock.json', info: { id: 'npm',  installCommand: 'npm ci --legacy-peer-deps' } },
+  { lockfile: 'yarn.lock',         info: { id: 'yarn',  installCommand: 'yarn install --frozen-lockfile' } },
+  { lockfile: 'bun.lockb',         info: { id: 'bun',   installCommand: 'bun install' } },
+  { lockfile: 'package-lock.json', info: { id: 'npm',   installCommand: 'npm ci --legacy-peer-deps' } },
 ];
 ```
 Falls back to plain `npm install` if no lockfile is present at all.
@@ -236,12 +237,12 @@ interface DetectedBuildConfig {
 
 This becomes the wizard's **editable form state** — pre-filled input
 boxes, not a locked-in decision. `matchedOn` specifically exists to make
-detection legible to the user (and, later, useful for improving
-detection quality): "Detected via `next.config.js`" reads very
-differently than an unexplained "Detected: Next.js" would, and knowing
-whether real-world repos get caught by the config-file check or fall
-through to the dependency check is exactly the kind of signal worth
-keeping even before there's a UI surface consuming it.
+detection legible (and, later, useful for improving detection quality):
+"Detected via `next.config.js`" reads very differently than an
+unexplained "Detected: Next.js" would, and knowing whether real-world
+repos get caught by the config-file check or fall through to the
+dependency check is exactly the kind of signal worth keeping even before
+there's a UI surface consuming it.
 
 ## Editable, and re-selecting a preset doesn't re-hit GitHub
 
@@ -255,18 +256,18 @@ Preset" dropdown to a different framework does NOT call `/detect` again.**
 GET /api/build-config/presets   (called once, when the wizard mounts)
       → the full preset table, with every preset's defaults
 
-user picks a different preset from the dropdown
+you pick a different preset from the dropdown
       → frontend re-fills install/build/output fields from the
         ALREADY-FETCHED presets list, entirely client-side
 ```
 
 Switching presets is a local, instant UI action — there's no reason to
-wait on a fresh GitHub API round trip just because the user decided they
+wait on a fresh GitHub API round trip just because you decided you
 actually know better than the auto-detected guess. `/detect` is only
 ever called once per root-directory selection, not once per dropdown
 change.
 
 Nothing about any of this is committed until the wizard's final step —
 see [`../projects/README.md`](../projects/README.md) for what actually
-gets written to `Project` once the user submits, and why it's a snapshot
+gets written to `Project` once you submit, and why it's a snapshot
 rather than a live pointer back to this detector.

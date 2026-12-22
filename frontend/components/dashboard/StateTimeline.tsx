@@ -1,42 +1,92 @@
-import type { StateTransition } from "../../lib/dashboard-types";
-import { formatDuration } from "../../lib/format";
+"use client";
 
-export function StateTimeline({ transitions }: { transitions: StateTransition[] }) {
+import { Fragment } from "react";
+import { StatusLight } from "@/components/ui/StatusPill";
+import type { DeploymentStatus, StateTransition } from "@/lib/dashboard-types";
+import { getDeploymentStatusMeta, isDeploymentInProgress } from "@/lib/deployment-status";
+import { formatAbsoluteTime, formatDuration } from "@/lib/format";
+import { useNow } from "./use-now";
+
+interface Step {
+  key: string;
+  status: DeploymentStatus;
+  label: string;
+  at: string;
+  reason: string | null;
+}
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** Collapses consecutive transitions with the same label (QUEUED then LAUNCHING both read "Queued"). */
+function toSteps(transitions: StateTransition[]): Step[] {
+  const sorted = [...transitions].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const steps: Step[] = [];
+  for (const t of sorted) {
+    const label = getDeploymentStatusMeta(t.toStatus).label;
+    const last = steps[steps.length - 1];
+    if (last && last.label === label) {
+      last.status = t.toStatus;
+      last.reason = t.reason ?? last.reason;
+      continue;
+    }
+    steps.push({ key: t.id, status: t.toStatus, label, at: t.createdAt, reason: t.reason });
+  }
+  return steps;
+}
+
+/**
+ * "Queued → Building 1m 12s → Live". Each arrow carries how long the step
+ * before it took; the last step ticks while the deployment is still in progress.
+ */
+export function StateTimeline({ transitions, isCurrent = true }: { transitions: StateTransition[]; isCurrent?: boolean }) {
+  const steps = toSteps(transitions);
+  const last = steps[steps.length - 1];
+  const running = last ? isDeploymentInProgress(last.status) : false;
+  const now = useNow(running);
+
+  if (steps.length === 0) {
+    return <p className="text-body text-text-subtle">No state changes recorded yet.</p>;
+  }
+
   return (
-    <div className="flex items-stretch overflow-x-auto pb-2">
-      {transitions.map((transition, i) => {
-        const next = transitions[i + 1];
-        const durationMs = next
-          ? new Date(next.createdAt).getTime() - new Date(transition.createdAt).getTime()
-          : null;
-        const isCurrent = !next;
+    <ol className="flex w-full items-start overflow-x-auto pb-1" aria-label="Deployment timeline">
+      {steps.map((step, i) => {
+        const next = steps[i + 1];
+        const isLast = !next;
+        const meta = getDeploymentStatusMeta(step.status, isLast ? isCurrent : true);
+        const start = new Date(step.at).getTime();
+        const durationMs = next ? new Date(next.at).getTime() - start : running ? now - start : null;
 
         return (
-          <div key={transition.id} className="flex items-center shrink-0">
-            <div className="flex flex-col items-center px-3">
-              <span
-                className={`w-2.5 h-2.5 rounded-full ${
-                  isCurrent ? "bg-blue-400 animate-pulse" : "bg-zinc-600"
-                }`}
-              />
-              <span className="text-xs font-medium text-zinc-300 mt-2 whitespace-nowrap">
-                {transition.toStatus}
-              </span>
-              <span className="text-[11px] text-zinc-500 whitespace-nowrap">
-                {new Date(transition.createdAt).toLocaleTimeString()}
-              </span>
-            </div>
-            {next && (
-              <div className="flex flex-col items-center px-1 -mt-4">
-                <div className="w-12 h-px bg-zinc-700" />
-                {durationMs !== null && (
-                  <span className="text-[10px] text-zinc-600 mt-1">{formatDuration(durationMs)}</span>
+          <Fragment key={step.key}>
+            <li className="flex shrink-0 flex-col gap-1">
+              <span className="flex items-center gap-2">
+                <StatusLight
+                  tone={isLast ? (meta.lightTone ?? meta.tone) : "neutral"}
+                  kind={isLast ? meta.light : "steady"}
+                />
+                <span className={isLast ? "text-body-strong text-text" : "text-body text-text-muted"}>{meta.label}</span>
+                {isLast && running && durationMs !== null && (
+                  <span className="text-caption text-text-subtle tabular">{formatDuration(durationMs)}</span>
                 )}
-              </div>
+              </span>
+              <time dateTime={step.at} title={formatAbsoluteTime(step.at)} className="pl-4 text-caption text-text-subtle tabular">
+                {timeFormat.format(new Date(step.at))}
+              </time>
+              {next && durationMs !== null && <span className="sr-only">took {formatDuration(durationMs)}</span>}
+              {isLast && step.reason && <span className="max-w-xs pl-4 text-caption text-text-muted">{step.reason}</span>}
+            </li>
+            {next && (
+              <li aria-hidden className="flex min-w-20 flex-1 flex-col items-center gap-1 px-3">
+                <span className="flex h-5 w-full items-center">
+                  <span className="h-px w-full bg-border-strong" />
+                </span>
+                <span className="text-caption text-text-subtle tabular">{durationMs !== null ? formatDuration(durationMs) : ""}</span>
+              </li>
             )}
-          </div>
+          </Fragment>
         );
       })}
-    </div>
+    </ol>
   );
 }

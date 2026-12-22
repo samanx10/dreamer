@@ -2,49 +2,33 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { loginUrlFor } from "@/lib/safe-redirect";
 import { useAuth } from "./providers";
-import { motion } from 'framer-motion';
+import { FullPageSpinner } from "@/components/ui/FullPageSpinner";
 
-function FullPageSpinner() {
-  return (
-    <div className="min-h-screen bg-black flex items-center flex-col gap-2 justify-center">
-      <InfinityPath />
-      <span className="ml-2 text-lg font-bold text-white">Dreaming</span>
-    </div>
-  );
-}
-
-export function RequireAuth({ children }: { children: React.ReactNode }) {
+/**
+ * Wrap any page that requires a logged-in user with this. It's a CLIENT-side
+ * check on purpose — see Section 0 for why a proxy.ts cookie check would not
+ * actually work for this architecture (the refresh cookie is scoped to the
+ * API's own host, not the frontend's).
+ */
+export function RequireAuth({
+  children,
+  fallback = <FullPageSpinner />,
+}: {
+  children: React.ReactNode;
+  /** Shown while the session is restored or the redirect to /login runs. */
+  fallback?: React.ReactNode;
+}) {
   const { user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
+    // Come back to the page they asked for once they've signed in.
+    if (!loading && !user) router.replace(loginUrlFor(`${window.location.pathname}${window.location.search}`));
   }, [loading, user, router]);
 
-  if (loading || !user) return <FullPageSpinner />;
+  if (loading || !user) return <>{fallback}</>;
 
   return <>{children}</>;
 }
-
-const InfinityPath = () => {
-  return (
-    <svg className="w-12 h-6 overflow-visible" viewBox="0 0 60 30">
-      <path
-        d="M 15 15 C 15 5, 25 5, 30 15 C 35 25, 45 25, 45 15 C 45 5, 35 5, 30 15 C 25 25, 15 25, 15 15"
-        className="stroke-zinc-200 dark:stroke-zinc-800 fill-none"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <motion.path
-        d="M 15 15 C 15 5, 25 5, 30 15 C 35 25, 45 25, 45 15 C 45 5, 35 5, 30 15 C 25 25, 15 25, 15 15"
-        className="stroke-zinc-800 dark:stroke-white fill-none"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeDasharray="100"
-        animate={{ strokeDashoffset: [100, -100] }}
-        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-      />
-    </svg>
-  );
-};

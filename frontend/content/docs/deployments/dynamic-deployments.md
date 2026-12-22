@@ -2,43 +2,51 @@
 
 Static deployments (see [that doc](./static-deployments.md)) work for
 anything that's just files. They fundamentally can't work for a
-framework doing server-side rendering — `getServerSideProps`, React
-Server Components, API routes — because there's no fixed set of files to
-upload; every request needs a **running process** to answer it.
+framework doing server-side rendering — server components, API routes,
+anything that computes a response per request — because there's no fixed
+set of files to upload; every request needs a **running process** to
+answer it.
 
 This doc covers the runtime built for that case, from the moment
 `build-engine` branches into the DYNAMIC path through to a live, public
 URL.
 
-## The model: one container per project
+## The model: one long-lived container per project
 
-Every project has at most one live app container at a time, named
-`dreamer-app-{project.slug}` — a redeploy replaces that same container
-rather than accumulating one per deployment, same "latest deploy wins"
-rule STATIC's shared output prefix already follows. This is a real
-always-on process, not a scale-to-zero function — there's no idle
-detector or sleep/wake state machine, because there's exactly one
-Docker daemon involved (the VPS's own) and no per-invocation billing
-model to optimize around. If you need to reclaim resources from an
-idle project, that's a manual `docker stop`, not a platform feature.
+The design here is the persistent-container model: each DYNAMIC project
+gets exactly one Docker container (`dreamer-app-{project.slug}`) that
+stays up and serves every request, fronted by `reverse-proxy`. No
+registry is involved anywhere — images are built locally and run
+locally, by the same Docker daemon, on the same box.
 
-## The build: a plain `docker build`, on the same daemon that will run it
+This choice has one concrete consequence worth understanding before
+anything else: **a deployed app consumes its resources whether or not
+it's receiving traffic.** Every running app container is capped at
+`512m` of memory and half a CPU core at launch, so one noisy app can't
+starve the box — but capacity planning on a single machine is genuinely
+yours to do in a way it isn't under an always-elastic hosted runtime.
 
-`build-engine` runs as a regular container with the host's Docker socket
-mounted in (`docker-compose.yml`) — a real Docker daemon is right there,
-so `docker build` and `docker run` are just... available. No daemonless
-builder, no registry push, no pull-back-down: the image built here
-already lives on the exact same daemon `deployDynamicApp()` will
-`docker run` it from a moment later.
+## Why the build can use plain `docker build`
+
+The build container mounts the host's Docker socket
+(`/var/run/docker.sock`) into `build-engine`, so `runDynamicBuild()` runs
+the standard `docker build` against the host daemon directly. That one
+mount removes the entire problem space a daemonless build environment
+has: no special image builder, no registry push step, no pulling the
+image back down to run it. **Build and run share one daemon** — the image
+exists on the box the moment the build finishes, ready to `docker run`.
+
+The trade-off is stated plainly: mounting the socket means the build
+process can technically drive the host daemon. That's acceptable here
+because the build container is already fully isolated from everything
+else on the box (its own filesystem, no database credentials, no storage
+credentials beyond what the build itself needs), and it exits the moment
+the build finishes either way.
 
 ## The build, step by step
 
 `build-engine`'s `runDynamicBuild()` — note this branches **before**
-step 1 of the STATIC pipeline, not after. This is worth understanding
-precisely: the generated Dockerfile runs its own `npm install`/`npm run
-build` INSIDE the image build (see below) — running them a second time
-on the host first would mean paying for the install+build twice, for no
-benefit.
+step 1 of the STATIC pipeline, not after:
 
 ```
 1. Resolve a Dockerfile — the repo's own, if it has one at its root
@@ -46,13 +54,20 @@ benefit.
    build-command override in this system); otherwise, a generated one
    from a framework-specific template.
 2. Warn (not block) if a Next.js repo's next.config.js is missing
-   `output: 'standalone'` — see below for why this is required.
-3. Run `docker build`, tagged `dreamer-app:{project.slug}` — same
-   "tagged by PROJECT, a redeploy overwrites the tag" model as
-   everything else in this system.
+   `output: 'standalone'` — see below for why this matters.
+3. Run `docker build`, tagging the result
+   dreamer-app-{project-slug}:{deploymentId}, so every deployment keeps
+   its own image and a promote or rollback can restart it without a
+   rebuild (retention removes old tags).
 4. Publish `image_ready` (NOT a status transition — see below) with the
    local image tag and the app's future public URL.
 ```
+
+Step 1 happens before any install/build deliberately: a DYNAMIC app's
+install+build runs INSIDE the image build (the generated Dockerfile's
+own `builder` stage), so doing them again out in the build container
+first would pay the bulk of a build's wall-clock time twice for nothing.
+The two paths only share the clone/checkout/commit-info preamble.
 
 ### The generated Dockerfile (Next.js)
 
@@ -60,8 +75,8 @@ benefit.
 FROM node:22-slim AS builder
 WORKDIR /app
 COPY . .
-RUN npm install    # the project's own INSTALL_COMMAND
-RUN npm run build  # the project's own BUILD_COMMAND
+RUN __INSTALL_COMMAND__
+RUN __BUILD_COMMAND__
 
 FROM node:22-slim AS runner
 WORKDIR /app
@@ -77,70 +92,82 @@ EXPOSE 3000
 CMD ["node", "server.js"]
 ```
 
-**`output: 'standalone'`** in the target repo's `next.config.js` is the
-one thing that makes this work. Without it, there's no self-contained
-`.next/standalone/server.js` to copy — the `COPY --from=builder
-/app/.next/standalone ./` step fails outright, with a clear (if slightly
-delayed) error. The alternative — copying the builder's entire `/app`
-including full `node_modules` — would work but balloon the final image
-size for no reason; `standalone` output exists specifically to produce a
-minimal, self-contained server that can run as a plain `node server.js`
-process with nothing extra attached to it — no adapter, no runtime
-harness, just a normal container.
+(`__INSTALL_COMMAND__`/`__BUILD_COMMAND__` are substituted from the
+project's detected or overridden build config before the build runs.)
+
+Two things make this work, and both are load-bearing:
+
+**`output: 'standalone'`** in the target repo's `next.config.js`. Without
+it, there's no self-contained `.next/standalone/server.js` to copy — the
+`COPY --from=builder /app/.next/standalone ./` step fails outright, with
+a clear (if slightly delayed) error. The alternative — copying the
+builder's entire `/app` including full `node_modules` — would work but
+balloon the final image size for no reason; `standalone` output exists
+specifically to produce a minimal, self-contained server. This is why
+step 2 *warns* rather than silently producing an image that fails ten
+minutes later.
+
+**A plain Node server, nothing else.** The runner stage just executes
+`node server.js` as an ordinary long-lived process — there's no adapter
+layer between "normal HTTP app" and "the thing reverse-proxy talks to,"
+because both sides speak plain HTTP on the same network. The container
+listens on `PORT=3000` bound to `0.0.0.0` inside the compose network, and
+that's the whole contract.
 
 ### Why `image_ready`, not a status transition
 
 `build-engine`'s job ends the moment the image exists locally — it does
 **not** transition the deployment to `STARTING` itself, only publishes a
-distinct `image_ready` event. Turning that built image into an actual
-running container happens in `api-server`, not here, so that a
-compromised or buggy build container's blast radius stays "can build one
-local image," never "can start/stop arbitrary containers on this host."
+distinct `image_ready` event. Turning that image into a live, healthy
+container is `api-server`'s phase to own entirely (see below). The
+boundary isn't arbitrary: the Postgres trigger enforcing status
+transitions rejects `STARTING → STARTING`, so if both sides ever set the
+same status the second write throws a database exception. One phase, one
+owner — "starting" is `api-server`'s, by design.
 
 ## The handoff: `api-server`'s `handleImageReady()`
 
 Triggered by `log-relay.ts` when the `image_ready` event arrives (see
 [deployments overview](./overview.md#realtime-logs-how-a-builds-output-reaches-your-browser-live)
-for the general pub/sub → relay path). This function does the actual
-container swap:
+for the general pub/sub → relay path). This function turns the pushed
+image into a live container via `deploymentEngine.deployDynamicApp()`:
 
 ```
 1. Persist the built image tag to the Deployment row FIRST — independent
-   of whether the container swap that follows succeeds. If step 3
+   of whether the container deploy that follows succeeds. If step 3
    throws, the database still shows exactly which image was built.
 2. Transition to STARTING.
-3. deploymentEngine.deployDynamicApp():
-     a. `docker run` the new image under a THROWAWAY name
-        (dreamer-app-{slug}-staging-{timestamp}) — not the canonical
-        name yet.
-     b. Poll it with a plain HTTP GET until it answers, or time out.
-        If it never comes up: remove the staging container, abort the
-        deploy, and leave whatever was previously running (if anything)
-        completely untouched — a broken build should never take down a
-        working deployment.
-     c. Only once confirmed healthy: remove whatever was running under
-        the CANONICAL name (dreamer-app-{slug}), then `docker rename`
-        the staging container into that name. The gap between these two
-        calls is a couple of `docker` CLI round-trips, not a full
-        container boot — that's the actual downtime a redeploy causes.
-4. Persist appContainerId/appContainerName/appUrl.
-5. Transition to RUNNING, with the public url from the image_ready event.
+3. deployDynamicApp():
+      a. Start the image as a STAGING container first — named
+         dreamer-app-{slug}-staging-{timestamp}, capped at 512m /
+         0.5 CPU, with PORT=3000, HOSTNAME=0.0.0.0, NODE_ENV=production,
+         plus every resolved user env var.
+      b. Wait for it to pass an HTTP health check (an actual request
+         against its port, not a Docker status poll).
+      c. Only once confirmed healthy: remove whatever currently runs
+         under the canonical name dreamer-app-{slug}, rename the staging
+         container into its place.
+4. Persist the new appContainerName/appUrl (container-to-container DNS:
+   http://dreamer-app-{slug}:3000 — no host port published, only nginx
+   ever binds a public port).
+5. Transition to RUNNING, with the public URL from the image_ready event.
 ```
 
-### A real bug this design already avoided: self-transitioning status
+### Why a health-checked staged swap, not stop-then-start
 
-Worth calling out because it's a genuine trap for anyone extending this
-system: the Postgres trigger that enforces `Deployment.status`
-transitions (see [deployments overview](./overview.md#the-status-state-machine))
-does **not** allow `STARTING → STARTING`. If `build-engine` set
-`STARTING` itself (it doesn't — see above, it only ever publishes
-`image_ready`) AND `handleImageReady()` also set `STARTING`, the second
-call would throw a database exception. This is the actual reason
-`build-engine`'s dynamic path never touches deployment status at all —
-"starting" is entirely `api-server`'s phase to own, not a boundary that
-happened to work out by coincidence.
+The staging-first dance exists specifically so a **redeploy of a broken
+build can't take a working site down.** The old container keeps serving
+traffic (reverse-proxy's route still resolves to it) for the entire time
+the new one boots. If the new container never becomes healthy — crashes
+on boot, doesn't bind to `0.0.0.0:3000`, dies on a missing env var — the
+staging container is removed, the swap aborts, and the previous
+deployment is left untouched. You get a clear failure in the build log
+and a still-live site, instead of a working site replaced by a 502. The
+only traffic gap in the happy path is the couple of `docker` calls
+between removing the old container and renaming the staged one — not a
+full boot.
 
-## Serving: how `reverse-proxy` reaches an app container
+## Serving: how `reverse-proxy` reaches the app container
 
 See [reverse-proxy docs](../reverse-proxy/README.md) for the full
 picture. The DYNAMIC-specific piece:
@@ -149,30 +176,34 @@ picture. The DYNAMIC-specific piece:
 proxy.web(req, res, { target: route.appUrl, changeOrigin: true });
 ```
 
-`route.appUrl` is `http://dreamer-app-{slug}:3000` — container-to-
-container DNS on the `dreamer-local` Docker network both `reverse-proxy`
-and the app container sit on. No host port is ever published for an app
-container; only `nginx` publishes anything to the outside world (see
-`docker-compose.yml`).
+Both containers sit on the same private compose network, so this is pure
+container-to-container DNS — no published ports, nothing reachable
+except through nginx. No path rewriting applies on this branch at all;
+the app's own router sees requests exactly as they arrived.
 
 ## Stopping / teardown
 
-`stopDynamicApp()` is a single `docker rm -f` on the app container's
-name — idempotent by construction: removing a container that's already
-gone is treated as success, not an error, so a user double-clicking Stop
-or a stop request landing after the container was already replaced by a
-redeploy never produces a 500.
+Stopping a `RUNNING` dynamic deployment removes the app container via
+`dockerRemove()` — written to swallow "no such container" rather than
+surface it as a failure, so double-clicking Stop, or a stop landing after
+a redeploy already swapped the container out, is a clean no-op instead
+of a 500. Same discipline as the build-container stop path.
+
+One known gap: clicking Stop during the narrow `STARTING` window doesn't
+cancel the in-flight health-check wait — the build container (which the
+generic in-flight stop targets) has already exited by that point. See
+"What's intentionally not built" below.
 
 ## What's intentionally not built (yet)
 
 - **Only Next.js has a Dockerfile template.** The `Framework` enum and
-  the template-selection map both have room for Express/Fastify/Hono,
-  but only `NEXT_SSR` has an actual template wired up today.
+  the template-selection map have room for Express/Fastify/Hono, but
+  only `NEXT_SSR` has an actual template wired up today. Anything else
+  deploying DYNAMIC must ship its own Dockerfile at the repo root.
 - **Nuxt/Vue's dynamic runtime isn't implemented** — `nuxt` is still
   flagged `requiresUnsupportedRuntime: true` in the preset table (see
-  [framework-detection docs](../framework-detection/README.md#the-preset-table)).
+  [framework-detection docs](../framework-detection/README.md#the-preset-table)),
+  so the wizard blocks it rather than producing a deployment that 404s.
 - **A Stop click during the `STARTING` window doesn't actually cancel
-  the in-flight container swap** — the build container's id (which
-  `stopDeployment()` targets for any in-flight status) has already
-  exited by that point; the real fix would be a cancellation flag
-  `handleImageReady()` checks between Docker calls, not built yet.
+  the health-check wait** — the real fix would be a cancellation flag
+  `handleImageReady()` checks between steps; not built yet.

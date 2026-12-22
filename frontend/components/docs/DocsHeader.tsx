@@ -1,96 +1,120 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Menu, X } from "lucide-react";
-import { GithubIcon as Github } from "@/components/icons";
+import { Menu } from "lucide-react";
 import { useAuth } from "@/app/providers";
+import { Logo } from "@/components/shell/Logo";
+import { ButtonLink } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Sheet } from "@/components/ui/Sheet";
+import { focusRing } from "@/components/ui/styles";
+import { cn } from "@/lib/utils";
 import { DocsSidebar } from "./DocsSidebar";
 import { DocsSearch } from "./DocsSearch";
 import type { DocSearchEntry } from "@/lib/docs/docs-search-index";
 
+const GITHUB_URL = "https://github.com/samanx10/dreamer";
+
+function GithubMark({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.690-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.260.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.170c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z" />
+    </svg>
+  );
+}
+
+function AuthLinks({ onNavigate, block = false }: { onNavigate?: () => void; block?: boolean }) {
+  const { user, loading } = useAuth();
+  if (!loading && user) {
+    return (
+      <ButtonLink href="/dashboard" variant="primary" size="sm" onClick={onNavigate} className={cn(block && "w-full")}>
+        Dashboard
+      </ButtonLink>
+    );
+  }
+  // One admin per server, created at setup: there is no sign-up.
+  return (
+    <ButtonLink href="/login" variant="primary" size="sm" onClick={onNavigate} className={cn(block && "w-full")}>
+      Sign in
+    </ButtonLink>
+  );
+}
+
 export function DocsHeader({ searchIndex }: { searchIndex: DocSearchEntry[] }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const router = useRouter();
-  const { user, loading } = useAuth();
-
-  const goToConsole = () => {
-    setMobileNavOpen(false);
-    router.push(loading ? "/login" : user ? "/dashboard" : "/login");
-  };
+  const close = () => setMobileNavOpen(false);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-black/70 backdrop-blur-md border-b border-white/10">
-      <div className="max-w-[1400px] mx-auto px-6 h-16 flex items-center gap-6">
-        <div className="flex items-center gap-6 shrink-0">
-          <Link href="/" className="flex items-center gap-3">
-            <Image src="/logo-dark.svg" alt="Dreamer" width={28} height={28} className="w-7 h-7" />
-            <span className="text-lg font-bold tracking-tight text-white">Dreamer</span>
+    <header className="sticky top-0 z-topbar border-b border-border bg-bg">
+      <div className="mx-auto flex h-12 max-w-[1440px] items-center gap-3 px-4 md:px-6">
+        <IconButton
+          icon={Menu}
+          label="Open docs navigation"
+          className="-ml-1.5 md:hidden"
+          onClick={() => setMobileNavOpen(true)}
+        />
+        <div className="flex shrink-0 items-center gap-2">
+          <Link href="/" className={cn("flex items-center gap-2 rounded-control", focusRing)}>
+            <Logo />
+            <span className="text-body-strong text-text">Dreamer</span>
           </Link>
-          <span className="hidden md:inline-block text-sm text-zinc-600">/</span>
-          <span className="hidden md:inline-block text-sm text-zinc-400">Docs</span>
+          <span aria-hidden className="text-text-subtle">
+            /
+          </span>
+          <Link
+            href="/docs"
+            className={cn("rounded-control text-body text-text-muted transition-colors hover:text-text", focusRing)}
+          >
+            Docs
+          </Link>
         </div>
 
-        <div className="hidden md:flex flex-1 justify-center">
-          <div className="w-full max-w-xs">
+        <div className="ml-auto flex min-w-0 flex-1 justify-end md:justify-center">
+          <div className="w-full max-w-[18rem] md:max-w-sm">
             <DocsSearch index={searchIndex} />
           </div>
         </div>
 
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
           <a
-            href="https://github.com/samanx10/dreamer"
+            href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
+            aria-label="Dreamer on GitHub"
+            className={cn(
+              "inline-flex size-8 items-center justify-center rounded-control text-text-subtle transition-colors duration-instant hover:bg-surface-hover hover:text-text",
+              focusRing,
+            )}
           >
-            <Github className="w-4 h-4" />
-            <span>Star</span>
+            <GithubMark size={16} />
           </a>
-          <button
-            className="relative group overflow-hidden rounded-full p-[1px] focus:outline-none"
-            onClick={goToConsole}
-          >
-            <span className="absolute inset-0 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full group-hover:opacity-100 transition duration-500" />
-            <span className="relative block px-4 py-1.5 bg-black rounded-full text-sm font-medium text-white transition duration-200 group-hover:bg-transparent">
-              Open dashboard
-            </span>
-          </button>
+          <AuthLinks />
         </div>
-
-        <button className="md:hidden ml-auto text-zinc-400 hover:text-white" onClick={() => setMobileNavOpen(!mobileNavOpen)}>
-          {mobileNavOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-        </button>
       </div>
 
-      {mobileNavOpen && (
-        <div className="md:hidden border-t border-white/10 bg-black/95 backdrop-blur-lg px-6 py-6 max-h-[75vh] overflow-y-auto">
-          <div className="mb-6">
-            <DocsSearch index={searchIndex} />
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen} title="Docs">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+            <DocsSidebar onNavigate={close} />
           </div>
-          <DocsSidebar onNavigate={() => setMobileNavOpen(false)} />
-          <div className="h-[1px] bg-white/10 my-6" />
-          <div className="flex flex-col gap-3">
+          <div className="flex shrink-0 flex-col gap-2 border-t border-border p-3">
+            <AuthLinks onNavigate={close} block />
             <a
-              href="https://github.com/samanx10/dreamer"
+              href={GITHUB_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 py-2.5 rounded-lg border border-white/10 bg-white/5 text-zinc-300"
+              className={cn(
+                "inline-flex h-8 items-center justify-center gap-2 rounded-control text-body text-text-muted hover:bg-surface-hover hover:text-text",
+                focusRing,
+              )}
             >
-              <Github className="w-5 h-5" />
-              <span>Star on GitHub</span>
+              <GithubMark size={14} />
+              GitHub
             </a>
-            <button
-              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-medium text-white shadow-lg shadow-blue-500/20 text-center"
-              onClick={goToConsole}
-            >
-              Open dashboard
-            </button>
           </div>
         </div>
-      )}
+      </Sheet>
     </header>
   );
 }

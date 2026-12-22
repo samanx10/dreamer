@@ -1,38 +1,54 @@
-import Link from "next/link";
+"use client";
 
+import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "./providers";
+import { FullPageSpinner } from "@/components/ui/FullPageSpinner";
+import { toast } from "@/components/ui/Toaster";
+import { DEFAULT_SIGNED_IN_PATH } from "@/lib/safe-redirect";
+
+const APP_PATH = /^\/(dashboard|project)(\/|$)/;
+
+/**
+ * Next.js renders this for every unmatched route. Nobody is left on a dead
+ * end; where they go depends on whether they're signed in:
+ *
+ * - Signed in: the dashboard, with a toast saying the page didn't exist.
+ * - Signed out, on an app URL (/dashboard/…, /project/…): sign-in. No
+ *   ?redirect= back here, since the page doesn't exist and would only send
+ *   them to nowhere again after signing in.
+ * - Signed out, anywhere else: the landing page.
+ * - A missing docs page (also docs' own notFound()): the docs index.
+ *
+ * Client-side for the same reason as RequireAuth: the session lives in an
+ * httpOnly cookie on the API's host, so only the boot refresh knows. While
+ * that check runs (or retries because the API is unreachable) this shows a
+ * spinner and redirects no one.
+ */
 export default function NotFound() {
-  return (
-    <div className="relative min-h-screen overflow-hidden bg-black text-zinc-100">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(0,145,255,0.18),transparent_35%),radial-gradient(circle_at_85%_80%,rgba(0,145,255,0.12),transparent_40%)]" />
-      <div className="pointer-events-none absolute inset-0 bg-grid-pattern opacity-50" />
+  const { user, loading } = useAuth();
+  const router = useRouter();
+  const handled = useRef(false);
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-4xl items-center justify-center px-6 py-16">
-        <section className="w-full max-w-2xl rounded-2xl border border-zinc-800/90 bg-zinc-950/70 p-8 text-center shadow-[0_18px_60px_rgba(0,0,0,0.55)] backdrop-blur-sm sm:p-12">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.25em] text-zinc-500">
-            404 not found
-          </p>
-          <h1 className="mb-4 text-4xl font-bold tracking-tight text-zinc-100 sm:text-5xl">
-            Whoops!!
-          </h1>
-          <h1 className="mb-4 text-4xl font-bold tracking-tight text-zinc-100 sm:text-5xl">
-            You found the void.
-          </h1>
-          <p className="mx-auto mb-2 max-w-xl text-base text-zinc-300 sm:text-lg">
-            This page does not exist, but hey, you made it this far.
-          </p>
-          <p className="mx-auto mb-8 max-w-xl text-base font-semibold text-zinc-100 sm:text-lg">Respect.</p>
-          <p className="mx-auto mb-10 max-w-xl text-sm text-zinc-400 sm:text-base">
-            Let&apos;s get you somewhere that actually exists.
-          </p>
+  useEffect(() => {
+    if (loading || handled.current) return;
+    handled.current = true;
 
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center justify-center rounded-full border border-zinc-700 bg-white px-7 py-3 text-sm font-semibold text-black transition-all duration-200 hover:scale-[1.02] hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70"
-          >
-            Go Home
-          </Link>
-        </section>
-      </div>
-    </div>
-  );
+    // A missing docs page goes to the docs index, signed in or not.
+    if (window.location.pathname.startsWith("/docs")) {
+      toast("That docs page doesn't exist.");
+      router.replace("/docs");
+      return;
+    }
+    if (user) {
+      toast("Congrats! You found the void.", {
+        description: "That page doesn't exist, so here's your dashboard.",
+      });
+      router.replace(DEFAULT_SIGNED_IN_PATH);
+      return;
+    }
+    router.replace(APP_PATH.test(window.location.pathname) ? "/login" : "/");
+  }, [loading, user, router]);
+
+  return <FullPageSpinner label={loading ? "Dreaming" : user ? "Opening your dashboard" : "Redirecting"} />;
 }
