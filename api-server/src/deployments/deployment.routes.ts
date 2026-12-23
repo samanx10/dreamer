@@ -5,14 +5,17 @@ import {
   getDeploymentHandler,
   getDeploymentLogsHandler,
   listDeploymentsHandler,
+  promoteDeploymentHandler,
   rollbackDeploymentHandler,
   stopDeploymentHandler,
+  updateDeploymentHandler,
 } from './deployment.controller';
 import {
   createDeploymentSchema,
   deploymentIdParamSchema,
   listDeploymentLogsSchema,
   listDeploymentsQuerySchema,
+  updateDeploymentSchema,
 } from './deployment.types';
 
 export const projectDeploymentsRouter = Router({ mergeParams: true });
@@ -21,6 +24,8 @@ projectDeploymentsRouter.get('/', validate(listDeploymentsQuerySchema), listDepl
 
 export const deploymentsRouter = Router();
 deploymentsRouter.get('/:deploymentId', validate(deploymentIdParamSchema), getDeploymentHandler);
+deploymentsRouter.patch('/:deploymentId', validate(updateDeploymentSchema), updateDeploymentHandler);
 deploymentsRouter.get('/:deploymentId/logs', validate(listDeploymentLogsSchema), getDeploymentLogsHandler);
 deploymentsRouter.post('/:deploymentId/rollback', validate(deploymentIdParamSchema), rollbackDeploymentHandler);
 deploymentsRouter.post('/:deploymentId/stop', validate(deploymentIdParamSchema), stopDeploymentHandler);
+deploymentsRouter.post('/:deploymentId/promote', validate(deploymentIdParamSchema), promoteDeploymentHandler);

@@ -52,14 +52,35 @@ export async function getDeploymentLogsHandler(req: Request, res: Response) {
   res.status(200).json({ logs });
 }
 
-/**  NEW */
+/** 200 for an instant pointer switch, 201 when a rebuild deployment was created. Body: { deployment, mode }. */
 export async function rollbackDeploymentHandler(req: Request, res: Response) {
-  const deployment = await deploymentService.rollbackDeployment(
+  const { deployment, mode } = await deploymentService.rollbackDeployment(
     req.params.deploymentId as string,
     req.user!.id,
     auditMeta(req)
   );
-  res.status(201).json({ deployment });
+  res.status(mode === 'rebuild' ? 201 : 200).json({ deployment, mode });
+}
+
+/** Body: { deployment, mode: 'instant' }. */
+export async function promoteDeploymentHandler(req: Request, res: Response) {
+  const { deployment, mode } = await deploymentService.promoteDeployment(
+    req.params.deploymentId as string,
+    req.user!.id,
+    auditMeta(req)
+  );
+  res.status(200).json({ deployment, mode });
+}
+
+/** PATCH { isPinned } */
+export async function updateDeploymentHandler(req: Request, res: Response) {
+  const deployment = await deploymentService.updateDeploymentSettings(
+    req.params.deploymentId as string,
+    req.user!.id,
+    req.body,
+    auditMeta(req)
+  );
+  res.status(200).json({ deployment });
 }
 
 /**  NEW */

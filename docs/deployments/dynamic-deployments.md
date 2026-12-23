@@ -55,9 +55,10 @@ step 1 of the STATIC pipeline, not after:
    from a framework-specific template.
 2. Warn (not block) if a Next.js repo's next.config.js is missing
    `output: 'standalone'` — see below for why this matters.
-3. Run `docker build`, tagging the result dreamer-app:{project-slug} —
-   same "tagged by PROJECT, a redeploy overwrites the tag" model as
-   everything else in this system.
+3. Run `docker build`, tagging the result
+   dreamer-app-{project-slug}:{deploymentId}, so every deployment keeps
+   its own image and a promote or rollback can restart it without a
+   rebuild (retention removes old tags).
 4. Publish `image_ready` (NOT a status transition — see below) with the
    local image tag and the app's future public URL.
 ```

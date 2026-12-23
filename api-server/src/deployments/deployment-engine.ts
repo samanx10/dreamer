@@ -1,5 +1,14 @@
 import { env } from '../lib/env';
-import { dockerRun, dockerRemove, dockerInspectId, dockerRename, waitForHttpReady } from '../lib/docker-engine';
+import {
+  dockerImageExists,
+  dockerInspectId,
+  dockerListImageTags,
+  dockerRemove,
+  dockerRemoveImage,
+  dockerRename,
+  dockerRun,
+  waitForHttpReady,
+} from '../lib/docker-engine';
 
 /**
  * Everything deployment.service.ts needs from "whatever actually runs the
@@ -33,10 +42,11 @@ export interface DeploymentEngine {
    * (see realtime.types.ts).
    *
    * One container per PROJECT: a redeploy replaces the running container via
-   * a health-checked staged swap, not stop-then-start (mirrors STATIC
-   * sharing one output prefix per project).
+   * a health-checked staged swap, not stop-then-start. The IMAGE is per
+   * deployment (`dreamer-app-{slug}:{deploymentId}`), so a promote/rollback
+   * runs this same swap with an older deployment's image — no rebuild.
    */
-  deployDynamicApp(job: DynamicDeployJob): Promise<EngineDynamicHandle>;
+  deployDynamicApp(job: DynamicDeployJob, opts?: { shouldAbort?: () => Promise<boolean> }): Promise<EngineDynamicHandle | null>;
 
   /**
    * Tears down a DYNAMIC deployment's app container. Safely callable even if
@@ -44,6 +54,38 @@ export interface DeploymentEngine {
    * double-clicked Stop) — dockerRemove() swallows "no such container".
    */
   stopDynamicApp(appContainerName: string): Promise<void>;
+
+  /** Whether a deployment's app image is still present on this Docker host. */
+  appImageExists(imageUri: string): Promise<boolean>;
+
+  /**
+   * Deletes one deployment's app image (retention). Idempotent; refuses to
+   * remove an image a container still runs from (Docker's own guard).
+   */
+  removeAppImage(imageUri: string): Promise<void>;
+
+  /** Deletes every app image a project has (project delete): all per-deployment tags plus the legacy per-project tag. */
+  removeProjectImages(projectSlug: string): Promise<void>;
+}
+
+/** The image repository a project's per-deployment DYNAMIC images are tagged under. */
+export function appImageRepositoryFor(projectSlug: string): string {
+  return `dreamer-app-${projectSlug}`;
+}
+
+/** The image build-engine tags a DYNAMIC deployment's build as (see build-engine/script.js runDynamicBuild). */
+export function appImageFor(projectSlug: string, deploymentId: string): string {
+  return `${appImageRepositoryFor(projectSlug)}:${deploymentId}`;
+}
+
+/**
+ * Whether this row's image is its OWN, per-deployment tag — the only kind a
+ * promote/rollback can start again. Rows built before per-deployment tags
+ * used `dreamer-app:{slug}`, overwritten by every later build, so their image
+ * is not theirs any more: those stay rebuild-only.
+ */
+export function isPerDeploymentImage(deployment: { id: string; imageUri: string | null }): boolean {
+  return Boolean(deployment.imageUri && deployment.imageUri.endsWith(`:${deployment.id}`));
 }
 
 export interface BuildJob {
@@ -85,6 +127,8 @@ export interface BuildJob {
    * standalone template; see dockerfile-templates/).
    */
   framework: string | null;
+  /** Deployment.outputPrefix (`__outputs/{slug}/{deploymentId}/`), forwarded as OUTPUT_PREFIX. Optional for jobs enqueued before it existed. */
+  outputPrefix?: string | null;
 }
 
 export interface EngineHandle {
@@ -96,7 +140,7 @@ export interface DynamicDeployJob {
   deploymentId: string;
   /** Project slug, NOT deployment slug — the app container is keyed per-project. */
   projectSlug: string;
-  /** The local image tag build-engine's docker-build.js just built, e.g. "dreamer-app:my-project". */
+  /** The local image tag to run, e.g. "dreamer-app-my-project:<deploymentId>" (or the legacy "dreamer-app:my-project"). */
   imageUri: string;
   userEnvVars: Array<{ name: string; value: string }>;
 }
@@ -135,6 +179,7 @@ export class DockerDeploymentEngine implements DeploymentEngine {
       BRANCH: job.branch,
       DEPLOYMENT_ID: job.deploymentId,
       PROJECT_SLUG: job.projectSlug,
+      ...(job.outputPrefix ? { OUTPUT_PREFIX: job.outputPrefix } : {}),
       ...(job.commitHash ? { COMMIT_HASH: job.commitHash } : {}),
       ...(gitAccessToken ? { GIT_ACCESS_TOKEN: gitAccessToken } : {}),
       ROOT_DIRECTORY: job.rootDirectory ?? '',
@@ -182,7 +227,10 @@ export class DockerDeploymentEngine implements DeploymentEngine {
     await dockerRemove(buildContainerId);
   }
 
-  async deployDynamicApp(job: DynamicDeployJob): Promise<EngineDynamicHandle> {
+  async deployDynamicApp(
+    job: DynamicDeployJob,
+    opts: { shouldAbort?: () => Promise<boolean> } = {}
+  ): Promise<EngineDynamicHandle | null> {
     const containerName = this.appContainerNameFor(job.projectSlug);
     // Started under a throwaway name, promoted to containerName only once
     // confirmed healthy (try/catch below) — the OLD container keeps serving
@@ -219,6 +267,13 @@ export class DockerDeploymentEngine implements DeploymentEngine {
       );
     }
 
+    // A stop arrived while the new container booted: drop it and leave the
+    // live container untouched (the caller finishes the row as STOPPED).
+    if (opts.shouldAbort && (await opts.shouldAbort())) {
+      await dockerRemove(stagingName);
+      return null;
+    }
+
     // Confirmed up — NOW safe to remove whatever was running under the
     // canonical name. The gap until the rename below is a couple of `docker`
     // CLI calls, not a container boot — the actual redeploy downtime.
@@ -240,6 +295,26 @@ export class DockerDeploymentEngine implements DeploymentEngine {
 
   async stopDynamicApp(appContainerName: string): Promise<void> {
     await dockerRemove(appContainerName);
+  }
+
+  async appImageExists(imageUri: string): Promise<boolean> {
+    return dockerImageExists(imageUri);
+  }
+
+  async removeAppImage(imageUri: string): Promise<void> {
+    await dockerRemoveImage(imageUri);
+  }
+
+  async removeProjectImages(projectSlug: string): Promise<void> {
+    const tags = await dockerListImageTags(appImageRepositoryFor(projectSlug));
+    // Every tag is attempted even if one fails; the failures are reported together.
+    const failures: unknown[] = [];
+    for (const tag of [...tags, `dreamer-app:${projectSlug}`]) {
+      await dockerRemoveImage(tag).catch((err: unknown) => failures.push(err));
+    }
+    if (failures.length > 0) {
+      throw new AggregateError(failures, `Failed to remove ${failures.length} image(s) of project "${projectSlug}"`);
+    }
   }
 }
 

@@ -4,6 +4,7 @@ const fs = require('fs')
 const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3')
 const mime = require('mime-types')
 const { runPool } = require('./run-pool')
+const { resolveOutputPrefix, objectKeyFor, cacheControlFor } = require('./output-layout')
 const { publishLog, publishStatus, publishCommitInfo, publishImageReady, publisher } = require('./redis')
 const { writeNetrcIfNeeded, scrubNetrc, runClone, runCheckoutIfPinned, getCommitInfo, getBuildContextPath } = require('./clone-repo')
 const { resolveDockerfile } = require('./dockerfile-resolver')
@@ -124,6 +125,17 @@ async function runStaticBuild(buildContextPath) {
     publishStatus('UPLOADING')
     publishLog('Starting upload to S3', 'SYSTEM', 'platform')
 
+    // One immutable folder per deployment (output-layout.js); a bad prefix fails before any upload.
+    let outputPrefix
+    try {
+        outputPrefix = resolveOutputPrefix({ outputPrefix: process.env.OUTPUT_PREFIX, projectSlug: PROJECT_SLUG, deploymentId: process.env.DEPLOYMENT_ID })
+    } catch (prefixError) {
+        prefixError.step = 'upload'
+        prefixError.errorCode = 'S3_UPLOAD_FAILED'
+        throw prefixError
+    }
+    publishLog(`Uploading to ${outputPrefix}`, 'SYSTEM', 'platform')
+
     const distFolderContents = fs.readdirSync(distFolderPath, { recursive: true })
     let uploadedCount = 0
 
@@ -132,26 +144,32 @@ async function runStaticBuild(buildContextPath) {
     )
 
     // Bounded-concurrency upload; first failure stops new uploads and throws.
-    await runPool(filesToUpload, UPLOAD_CONCURRENCY, async (file) => {
-        const filePath = path.join(distFolderPath, file)
+    try {
+        await runPool(filesToUpload, UPLOAD_CONCURRENCY, async (file) => {
+            const filePath = path.join(distFolderPath, file)
 
-        console.log('uploading', filePath)
-        publishLog(`uploading ${file}`, 'INFO', 'platform')
+            console.log('uploading', filePath)
+            publishLog(`uploading ${file}`, 'INFO', 'platform')
 
-        // Keyed by PROJECT slug, not deployment id: every deployment of a
-        // project overwrites the same prefix on purpose, and reverse-proxy
-        // already serves __outputs/{subdomain} where subdomain == slug.
-        const command = new PutObjectCommand({
-            Bucket: S3_BUCKET,
-            Key: `__outputs/${PROJECT_SLUG}/${file}`,
-            Body: fs.createReadStream(filePath),
-            ContentType: mime.lookup(filePath) || 'application/octet-stream'
+            // __outputs/{PROJECT_SLUG}/{DEPLOYMENT_ID}/... — this deployment's
+            // own folder; HTML revalidates, content-hashed assets are immutable.
+            const command = new PutObjectCommand({
+                Bucket: S3_BUCKET,
+                Key: objectKeyFor(outputPrefix, file),
+                Body: fs.createReadStream(filePath),
+                ContentType: mime.lookup(filePath) || 'application/octet-stream',
+                CacheControl: cacheControlFor(file),
+            })
+
+            await s3Client.send(command)
+            uploadedCount++
+            publishLog(`uploaded ${file}`, 'INFO', 'platform')
         })
-
-        await s3Client.send(command)
-        uploadedCount++
-        publishLog(`uploaded ${file}`, 'INFO', 'platform')
-    })
+    } catch (uploadError) {
+        uploadError.step = 'upload'
+        uploadError.errorCode = 'S3_UPLOAD_FAILED'
+        throw uploadError
+    }
 
     const url = `https://${PROJECT_SLUG}.${BASE_DOMAIN}`
     publishLog(`Done — ${uploadedCount} files uploaded`, 'SYSTEM')
@@ -180,10 +198,13 @@ async function runDynamicBuild(buildContextPath) {
         throw resolveError
     }
 
-    // Tagged per PROJECT (a redeploy replaces it), matching how STATIC
-    // shares one output prefix per project. deployDynamicApp reads this
-    // exact tag back to `docker run` it.
-    const destination = `dreamer-app:${PROJECT_SLUG}`
+    // Tagged per DEPLOYMENT (`dreamer-app-{slug}:{deploymentId}`), so every
+    // build keeps its own image: a later promote/rollback can start this exact
+    // image again without rebuilding (api-server's switchLiveDeployment), and
+    // retention removes old ones with `docker rmi`. deployDynamicApp reads
+    // this exact tag back (image_ready.imageUri) to `docker run` it. Falls
+    // back to the old per-project tag only if DEPLOYMENT_ID is somehow missing.
+    const destination = DEPLOYMENT_ID ? `dreamer-app-${PROJECT_SLUG}:${DEPLOYMENT_ID}` : `dreamer-app:${PROJECT_SLUG}`
 
     publishLog(`Building container image for ${FRAMEWORK} as ${destination}`, 'SYSTEM', 'platform')
     try {
@@ -235,9 +256,15 @@ async function init() {
     } catch (error) {
         console.error('Fatal execution error:', error.message)
         publishLog(`Fatal error: ${error.message}`, 'ERROR', 'platform')
-        // errorStep reflects the phase that actually failed; anything thrown
-        // before a step ran falls back to 'build' as best guess.
-        publishStatus('FAILED', { errorMessage: error.message, errorCode: 'BUILD_FAILED', errorStep: error.step || 'build' })
+        // errorStep/errorCode reflect the phase that failed (clone-repo.js
+        // tags CLONE_FAILED, the upload tags S3_UPLOAD_FAILED); anything else
+        // falls back to 'build' / BUILD_FAILED. `errorCode`, not Node's own
+        // `error.code` (system codes like ENOENT).
+        publishStatus('FAILED', {
+            errorMessage: error.message,
+            errorCode: error.errorCode || 'BUILD_FAILED',
+            errorStep: error.step || 'build',
+        })
         process.exitCode = 1
     } finally {
         // Covers the case where the clone itself threw.

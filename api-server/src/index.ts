@@ -4,8 +4,14 @@ import { env } from './lib/env';
 import { startRealtimeGateway } from './realtime';
 import { startBuildWorker } from './workers/build.worker';
 import { logger } from './lib/logger';
-import { reconcileOrphanedQueuedDeployments, reconcileLogRelayActivity } from './deployments/deployment.service';
+import {
+  flushAllDeploymentLogs,
+  reconcileOrphanedQueuedDeployments,
+  reconcileLogRelayActivity,
+} from './deployments/deployment.service';
+import { startRetentionWorker } from './workers/retention.worker';
 import { flushMetrics } from './metrics';
+import { startWebhookWorker, shouldRunWebhookWorkerInApi } from './webhooks/webhook.worker';
 
 // One http.Server shared by Express (REST) and Socket.IO (realtime log/status
 // push), so both are reachable through a single port.
@@ -18,10 +24,24 @@ startRealtimeGateway(httpServer).catch((err) => {
   logger.error('Realtime gateway failed to start — logs/status will not push live, but the API and build worker are unaffected', { err });
 });
 
-// The BullMQ build worker runs in this same process. If build volume ever
-// warrants its own instance, run `npm run worker` as a separate service and
-// delete this one line — everything else is unchanged either way.
-const buildWorker = startBuildWorker();
+// The BullMQ build worker can run in this same process. Where a separate
+// `npm run worker` service already consumes the queue (the `build-worker`
+// service in docker-compose.yml / docker-compose.local.yml),
+// RUN_BUILD_WORKER_IN_API=false turns this one off — running both would
+// double the effective build concurrency.
+const buildWorker = env.RUN_BUILD_WORKER_IN_API ? startBuildWorker() : null;
+if (!buildWorker) {
+  logger.info('In-process build worker disabled (RUN_BUILD_WORKER_IN_API=false) — expecting a separate worker service');
+}
+
+// Consumes `github-webhook` jobs (push deliveries are answered 202 and
+// processed here). Own flag, default true. See webhooks/webhook.worker.ts.
+const webhookWorker = shouldRunWebhookWorkerInApi() ? startWebhookWorker() : null;
+
+// Deployment output retention (a BullMQ repeatable job, see
+// workers/retention.worker.ts) runs wherever the build worker runs: here, or
+// in the separate worker service when RUN_BUILD_WORKER_IN_API=false.
+const retentionWorker = env.RUN_BUILD_WORKER_IN_API ? startRetentionWorker() : null;
 
 // Self-heals deployments stuck QUEUED with no corresponding BullMQ job (a
 // Redis blip or a restart landing between the DB write and the enqueue): runs
@@ -59,7 +79,7 @@ const logRelayReconcileInterval = setInterval(
 );
 
 const server = httpServer.listen(env.PORT, () => {
-  logger.info(`API server (HTTP + realtime + build worker) is running on port ${env.PORT}`);
+  logger.info(`API server (HTTP + realtime${buildWorker ? ' + build worker' : ''}) is running on port ${env.PORT}`);
 });
 
 async function shutdown(signal: string) {
@@ -70,9 +90,13 @@ async function shutdown(signal: string) {
   // Stop accepting new HTTP connections and close the in-process worker
   // together — a SIGTERM shouldn't kill an in-flight build-launch attempt
   // mid-call; worker.close() waits for the job currently processing first.
+  // Buffered build log lines (deployments/log-buffer.ts) are written before exit.
+  await flushAllDeploymentLogs().catch((err) => logger.error('Failed to flush buffered log lines on shutdown', { err }));
   await Promise.all([
     new Promise<void>((resolve) => server.close(() => resolve())),
-    buildWorker.close(),
+    buildWorker?.close(),
+    webhookWorker?.close(),
+    retentionWorker?.close(),
   ]);
   process.exit(0);
 }

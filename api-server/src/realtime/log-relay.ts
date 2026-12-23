@@ -1,6 +1,14 @@
 import Redis from 'ioredis';
 import type { Server } from 'socket.io';
-import { appendLogLine, handleImageReady, recordCommitInfo, transitionDeploymentStatus } from '../deployments/deployment.service';
+import {
+  appendLogLine,
+  handleImageReady,
+  isInvalidTransitionError,
+  recordCommitInfo,
+  transitionDeploymentStatus,
+} from '../deployments/deployment.service';
+import { deploymentLogBuffer } from '../deployments/log-buffer';
+import { KeyedSerialQueue } from './keyed-queue';
 import { createResilientRedisClient } from '../lib/redis';
 import { logger, runWithContext } from '../lib/logger';
 import { isDeploymentEvent, type DeploymentEvent } from './realtime.types';
@@ -54,13 +62,29 @@ const STREAM_READ_BLOCK_MS = 30_000;
 // status push, occasionally — a good trade against polling forever.
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 
+// While an entry is being processed, re-claim it for ourselves this often so
+// its idle time stays under RECLAIM_MIN_IDLE_MS — otherwise a slow
+// image_ready (a container boot + health check, up to 30s) would be
+// reclaimed and run a second time by the reclaim sweep.
+const HEARTBEAT_MS = 5_000;
+
+// Stream entries are processed one at a time PER DEPLOYMENT (order matters:
+// BUILDING before STARTING before RUNNING) and concurrently ACROSS
+// deployments, so one deployment's long image_ready doesn't stall every
+// other deployment's status updates. MAX_IN_FLIGHT bounds how far the read
+// loop runs ahead.
+const MAX_IN_FLIGHT = 100;
+const MAX_CONCURRENT_DEPLOYMENTS = 32;
+const streamQueue = new KeyedSerialQueue(MAX_CONCURRENT_DEPLOYMENTS);
+const inFlightEntries = new Set<string>();
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
- * Handles exactly the two DeploymentEvent types that travel through the
- * durable stream (status/image_ready), shared by both the live XREADGROUP
+ * Handles the DeploymentEvent types that travel through the durable
+ * stream (status/image_ready/commit_info), shared by both the live XREADGROUP
  * loop and the periodic pending-entry reclaim sweep. Acks on success;
  * deliberately does NOT ack on failure — leaving the entry pending is what
  * lets reclaimAndProcessPending retry it later instead of silently dropping
@@ -89,8 +113,12 @@ async function processStreamEvent(deploymentId: string, event: DeploymentEvent, 
     if (updated) {
       io.to(roomFor(deploymentId)).emit('status', { status: updated.status, url: updated.url });
     }
+  } else if (event.type === 'commit_info') {
+    // Metadata only — build-engine sends it on the stream (not Pub/Sub) so
+    // it isn't lost while api-server restarts. Nothing live to emit.
+    await recordCommitInfo(deploymentId, event);
   } else {
-    // Only status/image_ready are ever written to this stream (publish.ts /
+    // Only status/image_ready/commit_info are ever written to this stream (publish.ts /
     // build-engine's redis.js) — anything else here means the two sides have
     // drifted out of sync.
     logger.error('Unexpected event type on deployment-events-stream', { event });
@@ -106,15 +134,21 @@ function fieldsToRecord(fields: string[]): Record<string, string> {
   return record;
 }
 
+/**
+ * `ackClient` is a separate connection from the one blocked in XREADGROUP:
+ * a command sent on a connection that is waiting in a BLOCK call queues
+ * behind it (up to STREAM_READ_BLOCK_MS), which would delay acks and
+ * heartbeats now that entries are processed while the loop keeps reading.
+ */
 async function handleStreamEntry(
-  streamClient: Redis,
+  ackClient: Redis,
   io: Server,
   entryId: string,
   fields: string[]
 ): Promise<void> {
   const { deploymentId, payload } = fieldsToRecord(fields);
 
-  const ack = () => streamClient.xack(DEPLOYMENT_EVENTS_STREAM_KEY, DEPLOYMENT_EVENTS_GROUP, entryId);
+  const ack = () => ackClient.xack(DEPLOYMENT_EVENTS_STREAM_KEY, DEPLOYMENT_EVENTS_GROUP, entryId);
 
   let event: unknown;
   try {
@@ -131,16 +165,46 @@ async function handleStreamEntry(
     return;
   }
 
-  await runWithContext({ correlationId: deploymentId, source: 'log-relay-stream' }, async () => {
-    try {
-      await processStreamEvent(deploymentId, event as DeploymentEvent, io);
-      await ack();
-    } catch (err) {
-      // Deliberately not acking — see processStreamEvent. The periodic
-      // reclaim sweep (or, worst case, the next startup sweep) retries it.
-      logger.error('Failed to process stream event — leaving unacked for retry', { entryId, deploymentId, err });
-    }
-  });
+  const heartbeat = setInterval(() => {
+    ackClient
+      .xclaim(DEPLOYMENT_EVENTS_STREAM_KEY, DEPLOYMENT_EVENTS_GROUP, STREAM_CONSUMER, 0, entryId, 'JUSTID')
+      .catch((err: unknown) => logger.warn('Stream entry heartbeat failed', { entryId, err }));
+  }, HEARTBEAT_MS);
+  heartbeat.unref?.();
+
+  try {
+    await runWithContext({ correlationId: deploymentId, source: 'log-relay-stream' }, async () => {
+      try {
+        await processStreamEvent(deploymentId, event as DeploymentEvent, io);
+        await ack();
+      } catch (err) {
+        if (isInvalidTransitionError(err)) {
+          // The row is already in a status this event can never apply to
+          // (e.g. a late build event after a stop). Retrying can't succeed —
+          // ack instead of retrying every RECLAIM_INTERVAL_MS forever.
+          logger.warn('Acking a stream event the deployment can no longer accept', { entryId, deploymentId, err });
+          await ack();
+          return;
+        }
+        // Deliberately not acking — see processStreamEvent. The periodic
+        // reclaim sweep (or, worst case, the next startup sweep) retries it.
+        logger.error('Failed to process stream event — leaving unacked for retry', { entryId, deploymentId, err });
+      }
+    });
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
+
+/** Queues an entry behind earlier entries of the same deployment; never throws. */
+function dispatchStreamEntry(ackClient: Redis, io: Server, entryId: string, fields: string[]): Promise<void> {
+  if (inFlightEntries.has(entryId)) return Promise.resolve(); // already being processed here
+  inFlightEntries.add(entryId);
+  const { deploymentId } = fieldsToRecord(fields);
+  return streamQueue
+    .run(deploymentId || `entry:${entryId}`, () => handleStreamEntry(ackClient, io, entryId, fields))
+    .catch((err) => logger.error('Stream entry handler crashed', { entryId, err }))
+    .finally(() => inFlightEntries.delete(entryId));
 }
 
 /**
@@ -151,11 +215,11 @@ async function handleStreamEntry(
  * process failing to process an entry moments ago. Called once at startup
  * (recovers anything stranded before this boot) and then on an interval.
  */
-async function reclaimAndProcessPending(streamClient: Redis, io: Server): Promise<number> {
+async function reclaimAndProcessPending(ackClient: Redis, io: Server): Promise<number> {
   let cursor = '0-0';
   let processedCount = 0;
   for (;;) {
-    const result = (await streamClient.xautoclaim(
+    const result = (await ackClient.xautoclaim(
       DEPLOYMENT_EVENTS_STREAM_KEY,
       DEPLOYMENT_EVENTS_GROUP,
       STREAM_CONSUMER,
@@ -167,10 +231,9 @@ async function reclaimAndProcessPending(streamClient: Redis, io: Server): Promis
 
     const [nextCursor, claimed] = result;
 
-    for (const [entryId, fields] of claimed) {
-      await handleStreamEntry(streamClient, io, entryId, fields);
-      processedCount++;
-    }
+    // Different deployments' entries run concurrently, same-deployment ones in order.
+    await Promise.all(claimed.map(([entryId, fields]) => dispatchStreamEntry(ackClient, io, entryId, fields)));
+    processedCount += claimed.length;
 
     cursor = nextCursor;
     if (cursor === '0-0' || claimed.length === 0) break;
@@ -204,12 +267,14 @@ async function ensureConsumerGroup(streamClient: Redis): Promise<void> {
  */
 async function startDurableEventConsumer(io: Server): Promise<void> {
   const streamClient = createResilientRedisClient('log-relay-stream');
+  // Acks, heartbeats and XAUTOCLAIM — never queued behind streamClient's BLOCK.
+  const ackClient = createResilientRedisClient('log-relay-stream-ack');
   await ensureConsumerGroup(streamClient);
 
   // One-time recovery of anything stranded before this boot, regardless of
   // current activity (same reasoning as reconcileOrphanedQueuedDeployments's
   // startup sweep in index.ts).
-  await reclaimAndProcessPending(streamClient, io).catch((err) => {
+  await reclaimAndProcessPending(ackClient, io).catch((err) => {
     logger.error('Initial pending-entry reclaim failed', { err });
   });
 
@@ -231,7 +296,7 @@ async function startDurableEventConsumer(io: Server): Promise<void> {
     logger.info('Starting deployment-events-stream consumer (deployment activity detected)');
 
     reclaimInterval = setInterval(() => {
-      reclaimAndProcessPending(streamClient, io)
+      reclaimAndProcessPending(ackClient, io)
         .then((processedCount) => {
           if (processedCount > 0) markActivity();
         })
@@ -267,10 +332,13 @@ async function startDurableEventConsumer(io: Server): Promise<void> {
           if (result) {
             const [[, entries]] = result;
             for (const [entryId, fields] of entries) {
-              await handleStreamEntry(streamClient, io, entryId, fields);
+              // Not awaited: see streamQueue. Ordering per deployment is
+              // kept because entries are queued in stream order.
+              void dispatchStreamEntry(ackClient, io, entryId, fields);
             }
             if (entries.length > 0) markActivity();
           }
+          while (running && inFlightEntries.size >= MAX_IN_FLIGHT) await sleep(50);
           // (null result = BLOCK timed out idle — exactly the case that must
           // NOT reset lastActivityAt.)
 
@@ -309,6 +377,13 @@ async function startDurableEventConsumer(io: Server): Promise<void> {
 }
 
 export async function startLogRelay(io: Server): Promise<void> {
+  // Log lines are written in batches (deployments/log-buffer.ts); each
+  // batch is emitted here once stored, in sequence order.
+  deploymentLogBuffer.setEmitter((deploymentId, logs) => {
+    const room = io.to(roomFor(deploymentId));
+    for (const log of logs) room.emit('log', log);
+  });
+
   const subscriber = createResilientRedisClient('log-relay-pubsub');
   await subscriber.psubscribe(CHANNEL_PATTERN);
 
@@ -333,8 +408,9 @@ export async function startLogRelay(io: Server): Promise<void> {
 
       try {
         if (event.type === 'log') {
-          const log = await appendLogLine(deploymentId, event);
-          io.to(roomFor(deploymentId)).emit('log', log);
+          // Buffered; emitted by the buffer's emitter after the batch is
+          // stored. Not awaited, so arrival order = sequence order.
+          void appendLogLine(deploymentId, event);
         } else if (event.type === 'commit_info') {
           // Metadata only, no status change — nothing live to emit; the
           // deployment detail page re-fetches on mount.
@@ -352,3 +428,6 @@ export async function startLogRelay(io: Server): Promise<void> {
 
   await startDurableEventConsumer(io);
 }
+
+/** Exposed for tests only. */
+export const __testing = { handleStreamEntry, dispatchStreamEntry, streamQueue };

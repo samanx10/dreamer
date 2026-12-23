@@ -4,9 +4,139 @@ import { logger } from '../lib/logger';
 
 export const METRICS_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes — keep in sync with metrics-recorder.js
 
+// How many members' Postgres writes run at once. Each member is 1-2 queries
+// (upsert + optional GREATEST update); 8 keeps a big backlog moving without
+// taking a large share of the Prisma connection pool from request traffic.
+export const FLUSH_CONCURRENCY = 8;
+
+// How many members' Redis reads go into one MULTI round trip. Bounded so a
+// large backlog (e.g. after the API was down for a while) doesn't become one
+// giant transaction that blocks Redis for everyone else.
+export const FLUSH_READ_BATCH_SIZE = 100;
+
+const COUNTER_SUFFIXES = ['requests', 'status:2xx', 'status:3xx', 'status:4xx', 'status:5xx', 'bytes', 'rt_sum', 'rt_max'] as const;
+
+interface ParsedMember {
+  member: string;
+  projectId: string;
+  intervalStartMs: number;
+  base: string;
+}
+
+interface MemberReading extends ParsedMember {
+  requests: number;
+  s2xx: number;
+  s3xx: number;
+  s4xx: number;
+  s5xx: number;
+  bytes: number;
+  rtSum: number;
+  rtMax: number;
+  visitorCount: number;
+}
+
+function parseMember(member: string): ParsedMember | null {
+  const separatorIndex = member.lastIndexOf(':');
+  if (separatorIndex === -1) return null;
+
+  const projectId = member.slice(0, separatorIndex);
+  const intervalStartMs = Number(member.slice(separatorIndex + 1));
+  if (!projectId || Number.isNaN(intervalStartMs)) return null;
+
+  return { member, projectId, intervalStartMs, base: `metrics:${member}` };
+}
+
 /**
- * The ONLY consumer of the Redis keys reverse-proxy/metrics-recorder.js
- * writes on every proxied request. Key layout (must stay in sync with
+ * Runs `fn` over `items` with at most `limit` calls in flight. Tiny on
+ * purpose — no dependency for ten lines. Never rejects: `fn` is expected to
+ * handle its own errors (one member failing must not stop the sweep).
+ */
+export async function forEachWithConcurrency<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
+function isForeignKeyViolation(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const code = 'code' in err ? (err as { code?: unknown }).code : undefined;
+  // P2003 = Prisma's FK-constraint error; 23503 = Postgres's own code, in
+  // case a driver-adapter error surfaces unmapped.
+  return code === 'P2003' || code === '23503';
+}
+
+/**
+ * One MULTI per batch: GETDEL every counter and PFCOUNT the HLL, for every
+ * member in the batch. Same atomic read-and-reset semantics the old
+ * per-member MULTI had, at 1 round trip per batch instead of 2 per member.
+ */
+async function readBatch(batch: ParsedMember[]): Promise<MemberReading[]> {
+  const multi = redis.multi();
+  for (const { base } of batch) {
+    for (const suffix of COUNTER_SUFFIXES) multi.getdel(`${base}:${suffix}`);
+    multi.pfcount(`${base}:visitors`);
+  }
+  const results = ((await multi.exec()) ?? []) as [Error | null, unknown][];
+
+  const perMember = COUNTER_SUFFIXES.length + 1;
+  return batch.map((parsed, i) => {
+    const slice = results.slice(i * perMember, (i + 1) * perMember).map(([, v]) => Number(v) || 0);
+    const [requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax, visitorCount] = slice;
+    return { ...parsed, requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax, visitorCount };
+  });
+}
+
+async function writeReading(r: MemberReading): Promise<void> {
+  const intervalStart = new Date(r.intervalStartMs);
+
+  await prisma.projectMetricInterval.upsert({
+    where: { projectId_intervalStart: { projectId: r.projectId, intervalStart } },
+    create: {
+      projectId: r.projectId,
+      intervalStart,
+      requestCount: r.requests,
+      visitorCount: r.visitorCount,
+      status2xx: r.s2xx,
+      status3xx: r.s3xx,
+      status4xx: r.s4xx,
+      status5xx: r.s5xx,
+      bytesTransferred: BigInt(r.bytes),
+      responseTimeSumMs: BigInt(r.rtSum),
+      responseTimeMaxMs: r.rtMax,
+    },
+    update: {
+      requestCount: { increment: r.requests },
+      // visitors is NOT a plain counter: PFCOUNT is the interval's current
+      // cumulative cardinality (read non-destructively), so SET, never add.
+      visitorCount: { set: r.visitorCount },
+      status2xx: { increment: r.s2xx },
+      status3xx: { increment: r.s3xx },
+      status4xx: { increment: r.s4xx },
+      status5xx: { increment: r.s5xx },
+      bytesTransferred: { increment: BigInt(r.bytes) },
+      responseTimeSumMs: { increment: BigInt(r.rtSum) },
+      // responseTimeMaxMs: reconciled by the GREATEST() update below — a
+      // later flush's max can be lower than an earlier one's.
+    },
+  });
+
+  if (r.rtMax > 0) {
+    await prisma.$executeRaw`
+      UPDATE "ProjectMetricInterval"
+      SET "responseTimeMaxMs" = GREATEST("responseTimeMaxMs", ${r.rtMax})
+      WHERE "projectId" = ${r.projectId}::uuid AND "intervalStart" = ${intervalStart}
+    `;
+  }
+}
+
+/**
+ * The ONLY consumer of the Redis keys reverse-proxy's
+ * metrics-recorder.js writes. Key layout (must stay in sync with
  * metrics-recorder.js):
  *
  *   metrics:active-intervals                           Set<"{projectId}:{intervalStart}">
@@ -15,109 +145,82 @@ export const METRICS_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes — keep in sync 
  *   metrics:{projectId}:{intervalStart}:status:2xx..5xx INCR counters
  *   metrics:{projectId}:{intervalStart}:bytes           INCRBY (response Content-Length)
  *   metrics:{projectId}:{intervalStart}:rt_sum          INCRBY (response time ms, summed)
- *   metrics:{projectId}:{intervalStart}:rt_max          plain SET, replaced when a slower request is seen this interval
+ *   metrics:{projectId}:{intervalStart}:rt_max          plain SET, replaced when a slower request is seen
  *
- * `intervalStart` is `Math.floor(Date.now() / METRICS_INTERVAL_MS) * METRICS_INTERVAL_MS`
- * — the epoch-ms start of the window the request landed in. A plain integer
- * (not an ISO string) specifically so splitting a member on the LAST ':' is
- * unambiguous: an ISO timestamp contains colons too, a UUID projectId never
- * does.
+ * `intervalStart` is the epoch-ms start of the 5-minute window, so splitting
+ * a member on its LAST ':' is unambiguous.
+ *
+ * Shape of one sweep:
+ *   1. SMEMBERS once.
+ *   2. Per batch of FLUSH_READ_BATCH_SIZE members: one MULTI that GETDELs
+ *      every counter and PFCOUNTs every HLL (pipelined reads).
+ *   3. Postgres writes for that batch with at most FLUSH_CONCURRENCY in
+ *      flight.
+ *   4. One pipeline of cleanup: closed intervals drop their HLL + set
+ *      member; members whose project no longer exists (FK violation) drop
+ *      all their keys, so they stop failing every flush until the 1h TTL.
  *
  * Run on an interval from src/index.ts.
  */
-export async function flushMetrics(): Promise<void> {
+export async function flushMetrics(now: number = Date.now()): Promise<void> {
   const members = await redis.smembers('metrics:active-intervals');
   if (members.length === 0) return;
 
-  const now = Date.now();
+  const parsed = members.map(parseMember).filter((m): m is ParsedMember => m !== null);
 
-  for (const member of members) {
-    const separatorIndex = member.lastIndexOf(':');
-    if (separatorIndex === -1) continue;
+  for (let start = 0; start < parsed.length; start += FLUSH_READ_BATCH_SIZE) {
+    const batch = parsed.slice(start, start + FLUSH_READ_BATCH_SIZE);
 
-    const projectId = member.slice(0, separatorIndex);
-    const intervalStartMs = Number(member.slice(separatorIndex + 1));
-    if (!projectId || Number.isNaN(intervalStartMs)) continue;
+    let readings: MemberReading[];
+    try {
+      readings = await readBatch(batch);
+    } catch (err) {
+      // Redis failed mid-sweep: nothing was read (MULTI is all-or-nothing),
+      // so nothing is lost — the next flush picks these members up again.
+      logger.error('Failed to read metrics batch from Redis', { err, batchSize: batch.length });
+      continue;
+    }
 
-    const base = `metrics:${member}`;
+    const closed: ParsedMember[] = [];
+    const orphaned: ParsedMember[] = [];
+
+    await forEachWithConcurrency(readings, FLUSH_CONCURRENCY, async (reading) => {
+      try {
+        await writeReading(reading);
+        if (now >= reading.intervalStartMs + METRICS_INTERVAL_MS) closed.push(reading);
+      } catch (err) {
+        if (isForeignKeyViolation(err)) {
+          logger.warn('Dropping metrics for a project that no longer exists', {
+            member: reading.member,
+            projectId: reading.projectId,
+          });
+          orphaned.push(reading);
+          return;
+        }
+        // Anything else: log and leave the member in the set. (Counters
+        // already GETDEL'd for this flush are lost — same as before; this is
+        // observability data, not billing data.)
+        logger.error('Failed to flush metrics interval', { member: reading.member, err });
+      }
+    });
+
+    if (closed.length === 0 && orphaned.length === 0) continue;
 
     try {
-      // Additive counters: safe to read-then-delete every flush cycle and
-      // INCREMENT the Postgres row — a counter's value since the last flush
-      // is exactly what got added to Redis since the last flush.
-      const results = (await redis
-        .multi()
-        .getdel(`${base}:requests`)
-        .getdel(`${base}:status:2xx`)
-        .getdel(`${base}:status:3xx`)
-        .getdel(`${base}:status:4xx`)
-        .getdel(`${base}:status:5xx`)
-        .getdel(`${base}:bytes`)
-        .getdel(`${base}:rt_sum`)
-        .getdel(`${base}:rt_max`)
-        .exec()) as [Error | null, string | null][];
-
-      const [requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax] = results.map(([, v]) => Number(v) || 0);
-
-      // visitors is NOT a plain counter: HyperLogLog cardinality doesn't add
-      // up across time-sliced samples of the same set (a visitor active in
-      // two flush windows within one interval would be double-counted by
-      // per-flush increments). Instead: read the CURRENT cumulative
-      // cardinality non-destructively (PFCOUNT), and SET (not increment) the
-      // Postgres column to that absolute value each flush. Delete the HLL key
-      // only once the interval has fully closed, after one final read.
-      const intervalHasClosed = now >= intervalStartMs + METRICS_INTERVAL_MS;
-      const visitorCount = await redis.pfcount(`${base}:visitors`);
-
-      const intervalStart = new Date(intervalStartMs);
-
-      await prisma.projectMetricInterval.upsert({
-        where: { projectId_intervalStart: { projectId, intervalStart } },
-        create: {
-          projectId,
-          intervalStart,
-          requestCount: requests,
-          visitorCount,
-          status2xx: s2xx,
-          status3xx: s3xx,
-          status4xx: s4xx,
-          status5xx: s5xx,
-          bytesTransferred: BigInt(bytes),
-          responseTimeSumMs: BigInt(rtSum),
-          responseTimeMaxMs: rtMax,
-        },
-        update: {
-          requestCount: { increment: requests },
-          visitorCount: { set: visitorCount },
-          status2xx: { increment: s2xx },
-          status3xx: { increment: s3xx },
-          status4xx: { increment: s4xx },
-          status5xx: { increment: s5xx },
-          bytesTransferred: { increment: BigInt(bytes) },
-          responseTimeSumMs: { increment: BigInt(rtSum) },
-          // NOT incremented and NOT blindly set — a later flush's max can
-          // legitimately be lower than an earlier flush's max within the
-          // SAME interval; GREATEST() below reconciles both branches of this
-          // upsert correctly.
-        },
-      });
-
-      if (rtMax > 0) {
-        await prisma.$executeRaw`
-          UPDATE "ProjectMetricInterval"
-          SET "responseTimeMaxMs" = GREATEST("responseTimeMaxMs", ${rtMax})
-          WHERE "projectId" = ${projectId}::uuid AND "intervalStart" = ${intervalStart}
-        `;
+      const cleanup = redis.pipeline();
+      for (const m of closed) {
+        cleanup.del(`${m.base}:visitors`);
+        cleanup.srem('metrics:active-intervals', m.member);
       }
-
-      if (intervalHasClosed) {
-        await redis.del(`${base}:visitors`);
-        await redis.srem('metrics:active-intervals', member);
+      for (const m of orphaned) {
+        cleanup.del(`${m.base}:visitors`, ...COUNTER_SUFFIXES.map((suffix) => `${m.base}:${suffix}`));
+        cleanup.srem('metrics:active-intervals', m.member);
       }
+      await cleanup.exec();
     } catch (err) {
-      // One bad interval (project deleted mid-flush, FK violation on upsert)
-      // must never stop the rest of the sweep.
-      logger.error('Failed to flush metrics interval', { member, err });
+      // Harmless to retry next sweep: closed rows re-upsert with zero deltas
+      // and the same final visitor count.
+      logger.error('Failed to clean up flushed metrics keys', { err });
     }
   }
 }

@@ -25,7 +25,12 @@ export const s3Client = new S3Client({
  * API's per-request cap), so this works whether the project had 3 files or
  * 30,000.
  */
-export async function deleteS3Prefix(prefix: string): Promise<void> {
+export interface DeleteS3PrefixOptions {
+  /** Keys for which this returns true are kept (per-deployment folders inside a legacy root — see deployments/output-layout.ts). */
+  keep?: (key: string) => boolean;
+}
+
+export async function deleteS3Prefix(prefix: string, options: DeleteS3PrefixOptions = {}): Promise<void> {
   let continuationToken: string | undefined;
 
   do {
@@ -39,7 +44,8 @@ export async function deleteS3Prefix(prefix: string): Promise<void> {
 
     const keys = (listed.Contents ?? [])
       .map((obj) => ({ Key: obj.Key }))
-      .filter((obj): obj is { Key: string } => Boolean(obj.Key));
+      .filter((obj): obj is { Key: string } => Boolean(obj.Key))
+      .filter((obj) => !options.keep?.(obj.Key));
 
     if (keys.length > 0) {
       await s3Client.send(

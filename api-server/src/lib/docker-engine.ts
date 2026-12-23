@@ -119,3 +119,47 @@ export async function waitForHttpReady(
 
   throw new Error(`Container at ${url} did not become reachable within ${timeoutMs}ms`);
 }
+
+/** `docker image inspect <ref>` — false if the image isn't present locally. */
+export async function dockerImageExists(ref: string): Promise<boolean> {
+  try {
+    await execFileAsync('docker', ['image', 'inspect', '--format', '{{.Id}}', ref]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `docker rmi <ref>` (untags it, and deletes the layers once nothing else
+ * uses them). Idempotent — an image that's already gone counts as success.
+ * Deliberately no `-f`: Docker refuses to remove an image a container still
+ * runs from, which is exactly the guard retention wants.
+ */
+export async function dockerRemoveImage(ref: string): Promise<void> {
+  if (!ref) return;
+
+  try {
+    await execFileAsync('docker', ['rmi', ref]);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!/No such image/i.test(message)) {
+      throw err;
+    }
+  }
+}
+
+/** Every local tag of a repository, e.g. all `dreamer-app-my-project:*` images. */
+export async function dockerListImageTags(repository: string): Promise<string[]> {
+  const { stdout } = await execFileAsync('docker', [
+    'images',
+    '--filter',
+    `reference=${repository}`,
+    '--format',
+    '{{.Repository}}:{{.Tag}}',
+  ]);
+  return stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.endsWith(':<none>'));
+}

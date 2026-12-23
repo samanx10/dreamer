@@ -1,10 +1,10 @@
 /**
- * Constants for the durable Redis Stream that carries `status` and
- * `image_ready` events — the two DeploymentEvent types that drive a
- * Deployment row's status column and therefore can't be silently dropped.
- * (`log` and `commit_info` stay on the plain `deployment:*` Pub/Sub channel
- * — see log-relay.ts's psubscribe branch — because losing a log line or
- * commit metadata is cosmetic, not a stuck deployment.)
+ * Constants for the durable Redis Stream that carries `status`,
+ * `image_ready` and `commit_info` events — the DeploymentEvent types that
+ * write to a Deployment row and therefore can't be silently dropped while
+ * api-server restarts. Only `log` lines stay on the plain `deployment:*`
+ * Pub/Sub channel (see log-relay.ts's psubscribe branch) — losing a log
+ * line is cosmetic, not a stuck deployment.
  *
  * MUST match build-engine/redis.js's STREAM_KEY exactly — kept in sync by
  * hand, since build-engine is a separate plain-Node app with no shared

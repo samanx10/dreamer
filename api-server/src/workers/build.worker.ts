@@ -6,6 +6,8 @@ import { prisma } from '../lib/prisma';
 import { publishDeploymentEvent } from '../realtime/publish';
 import { logger, runWithContext } from '../lib/logger';
 import { getSingleOperatorGitAccessToken } from '../lib/git-credentials';
+import { claimTransition } from '../deployments/deployment-state';
+import { startRetentionWorker } from './retention.worker';
 
 const CONCURRENCY = Number(process.env.BUILD_WORKER_CONCURRENCY ?? 5);
 
@@ -29,25 +31,19 @@ export function startBuildWorker() {
     BUILD_QUEUE_NAME,
     (job: Job<BuildJob>) =>
       runWithContext({ correlationId: job.data.deploymentId, source: 'build-worker' }, async () => {
-        const claim = await prisma.deployment.updateMany({
-          where: { id: job.data.deploymentId, status: 'QUEUED' },
-          data: { status: 'LAUNCHING' },
+        // claimTransition: conditional UPDATE + transition row in one
+        // transaction (see deployments/deployment-state.ts).
+        const claimed = await claimTransition(job.data.deploymentId, ['QUEUED'], 'LAUNCHING', {}, {
+          triggeredBy: 'build-worker',
         });
 
-        if (claim.count === 0) {
+        if (!claimed) {
           // Lost the claim — stopDeployment's conditional UPDATE already won
           // (or this job got processed twice); launching would mean launching
           // something already cancelled — bail out.
           logger.warn('Skipping build job: lost the QUEUED claim (already cancelled elsewhere)');
           return;
         }
-
-        // updateMany doesn't write DeploymentStateTransition rows the way
-        // transitionDeploymentStatus() does — do it explicitly so the audit
-        // trail still has this hop.
-        await prisma.deploymentStateTransition.create({
-          data: { deploymentId: job.data.deploymentId, fromStatus: 'QUEUED', toStatus: 'LAUNCHING', triggeredBy: 'build-worker' },
-        });
 
         // SECURITY — decrypted right before the docker run call that needs
         // it: job.data is exactly what BullMQ persisted into Redis as the job
@@ -187,10 +183,12 @@ const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process
 
 if (isDirectRun) {
   const worker = startBuildWorker();
+  // The standalone worker service (the compose files' `build-worker`) also runs output retention.
+  const retentionWorker = startRetentionWorker();
 
   async function shutdown(signal: string) {
     logger.info(`Received ${signal}, closing gracefully`, { source: 'build-worker' });
-    await worker.close();
+    await Promise.all([worker.close(), retentionWorker.close()]);
     process.exit(0);
   }
 

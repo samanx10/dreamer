@@ -178,15 +178,21 @@ Two very different cases, both handled by one function:
 There's no separate "redeploy" endpoint — hitting `POST
 /api/deployments` again for the same project is a redeploy. What makes
 this safe is that both runtimes share one rule: **one live thing per
-PROJECT, not per deployment.**
+PROJECT, but one kept output per deployment.**
 
-- STATIC: every deployment of the same project uploads to the exact same
-  MinIO prefix (`__outputs/{project.slug}/`), overwriting the previous
-  build's files.
-- DYNAMIC: every deployment of the same project builds to the exact same
-  image tag (`dreamer-app:{project.slug}`) and swaps the same-named
-  container (`dreamer-app-{project.slug}`) rather than accumulating new
-  ones.
+- STATIC: every deployment uploads to its own MinIO folder
+  (`__outputs/{project.slug}/{deploymentId}/`); going live, promoting or
+  rolling back only moves the project's `activeDeploymentId` pointer.
+- DYNAMIC: every deployment builds its own image tag
+  (`dreamer-app-{project.slug}:{deploymentId}`), but there is still one
+  container per project (`dreamer-app-{project.slug}`). Going live,
+  promoting or rolling back swaps that container to the target's image
+  under the project's switch lock (fast restore, no rebuild).
+- Retention keeps the newest `DEPLOYMENT_RETENTION_COUNT` (default 5)
+  promotable outputs plus pinned ones and the current one, deleting
+  older MinIO folders and images. Rows built before per-deployment
+  outputs (shared `__outputs/{slug}/` or `dreamer-app:{slug}`) can only
+  be rolled back by rebuilding.
 
 This symmetry is deliberate — it's what let `stopDeployment()` and the
 redeploy path stay one function with a type branch, instead of forking

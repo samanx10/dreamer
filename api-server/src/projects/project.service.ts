@@ -259,8 +259,9 @@ export async function updateProject(
 /**
  * Soft delete — keeps every Deployment/DeploymentLog/AuditLog row intact
  * (only listProjectsForUser filters deletedAt: null, so history stays
- * queryable by ID). Also tears down the project's deployed output under its
- * slug prefix: a deleted project shouldn't keep serving traffic, and a new
+ * queryable by ID). Also stops its builds and app container and tears down
+ * its deployed output under its slug prefix: a deleted project shouldn't
+ * keep serving traffic, and a new
  * project landing on the same slug later must not inherit stale content.
  * Best-effort and non-blocking — a storage hiccup logs an error but doesn't
  * stop the delete.
@@ -271,9 +272,23 @@ export async function softDeleteProject(projectId: string, userId: string, meta:
   await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
   await audit(userId, 'project.delete', meta, { resourceType: 'project', resourceId: projectId });
 
+  // Stop in-flight builds, remove a DYNAMIC project's app container and its
+  // images, clear activeDeploymentId and the route cache — otherwise a
+  // deleted project keeps building and serving. Best effort: logs, never
+  // throws. Dynamic import because deployment.service.ts already imports this
+  // file — a static import back would make the two modules cyclic.
+  try {
+    const { teardownDeletedProject } = await import('../deployments/deployment.service');
+    await teardownDeletedProject(project, userId, meta);
+  } catch (err) {
+    logger.error('Failed to tear down deployments for deleted project', { projectId, err });
+  }
+
+  // The whole project folder: the legacy shared output AND every
+  // per-deployment folder (`__outputs/{slug}/{deploymentId}/`) under it.
   try {
     await deleteS3Prefix(`__outputs/${project.slug}/`);
   } catch (err) {
-    logger.error('Failed to clean up S3 prefix for project', { projectId, err });
+    logger.error('Failed to clean up MinIO prefix for project', { projectId, err });
   }
 }
