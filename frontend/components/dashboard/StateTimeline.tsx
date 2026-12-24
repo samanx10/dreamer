@@ -1,10 +1,13 @@
 "use client";
 
 import { Fragment } from "react";
+import { Mascot } from "@/components/mascot/Mascot";
 import { StatusLight } from "@/components/ui/StatusPill";
 import type { DeploymentStatus, StateTransition } from "@/lib/dashboard-types";
 import { getDeploymentStatusMeta, isDeploymentInProgress } from "@/lib/deployment-status";
 import { formatAbsoluteTime, formatDuration } from "@/lib/format";
+import type { StateId } from "@/lib/mascot/engine/states";
+import { useRider } from "@/lib/mascot/riders";
 import { useNow } from "./use-now";
 
 interface Step {
@@ -34,15 +37,36 @@ function toSteps(transitions: StateTransition[]): Step[] {
   return steps;
 }
 
+/** What the rider does at each running step: waits, builds the container, ships it. */
+const RIDER: Partial<Record<DeploymentStatus, StateId>> = {
+  QUEUED: "thinking",
+  LAUNCHING: "thinking",
+  BUILDING: "hexagon",
+  UPLOADING: "orbit",
+  STARTING: "orbit",
+  WAKING: "orbit",
+};
+
 /**
  * "Queued → Building 1m 12s → Live". Each arrow carries how long the step
  * before it took; the last step ticks while the deployment is still in progress.
  */
-export function StateTimeline({ transitions, isCurrent = true }: { transitions: StateTransition[]; isCurrent?: boolean }) {
+export function StateTimeline({
+  transitions,
+  isCurrent = true,
+  riderId,
+}: {
+  transitions: StateTransition[];
+  isCurrent?: boolean;
+  /** The deployment's id: while it runs, Oppy rides its current step (and the corner Oppy stays calm for it). */
+  riderId?: string;
+}) {
   const steps = toSteps(transitions);
   const last = steps[steps.length - 1];
   const running = last ? isDeploymentInProgress(last.status) : false;
   const now = useNow(running);
+  const rider = riderId && running && last ? RIDER[last.status] : undefined;
+  useRider(riderId, Boolean(rider));
 
   if (steps.length === 0) {
     return <p className="text-body text-text-subtle">No state changes recorded yet.</p>;
@@ -61,10 +85,15 @@ export function StateTimeline({ transitions, isCurrent = true }: { transitions: 
           <Fragment key={step.key}>
             <li className="flex shrink-0 flex-col gap-1">
               <span className="flex items-center gap-2">
-                <StatusLight
-                  tone={isLast ? (meta.lightTone ?? meta.tone) : "neutral"}
-                  kind={isLast ? meta.light : "steady"}
-                />
+                {isLast && rider ? (
+                  // Same 8px footprint as the light, so labels and times don't shift.
+                  <Mascot size={22} state={rider} className="-mx-[7px] -my-1" />
+                ) : (
+                  <StatusLight
+                    tone={isLast ? (meta.lightTone ?? meta.tone) : "neutral"}
+                    kind={isLast ? meta.light : "steady"}
+                  />
+                )}
                 <span className={isLast ? "text-body-strong text-text" : "text-body text-text-muted"}>{meta.label}</span>
                 {isLast && running && durationMs !== null && (
                   <span className="text-caption text-text-subtle tabular">{formatDuration(durationMs)}</span>

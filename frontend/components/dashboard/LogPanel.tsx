@@ -2,6 +2,7 @@
 
 import { AlertCircle, AlertTriangle, ArrowDown, Bug, Check, Copy, Download, Search, Terminal, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Mascot } from "@/components/mascot/Mascot";
 import { useCopy } from "@/components/ui/CopyButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import type { LogLevel, LogLine } from "@/lib/dashboard-types";
@@ -231,7 +232,15 @@ export function LogPanel({
           className={cn("scrollbar-visible h-full overflow-y-auto py-2 font-mono text-caption", logFocus, "focus-visible:-outline-offset-2")}
         >
           {visible.length === 0 ? (
-            <p className="px-3 text-log-muted">
+            <p className="flex items-center gap-2 px-3 text-log-muted">
+              {/* A still Oppy (the timeline's rider is the one that moves): watching, sleepy, or puzzled. */}
+              <Mascot
+                frozen
+                size={20}
+                expression={logs.length > 0 ? "confus" : stream === "ended" ? "somnolent" : "attentif"}
+                paper="var(--color-log-bg)"
+                className="-my-1 text-log-muted"
+              />
               {logs.length === 0
                 ? stream === "ended"
                   ? "No build output was recorded."

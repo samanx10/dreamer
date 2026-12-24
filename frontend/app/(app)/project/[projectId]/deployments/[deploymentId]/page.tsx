@@ -227,7 +227,7 @@ function DeploymentDetailContent() {
       </div>
 
       <Section title="Timeline">
-        <StateTimeline transitions={deployment.stateTransitions} isCurrent={isCurrent} />
+        <StateTimeline transitions={deployment.stateTransitions} isCurrent={isCurrent} riderId={deployment.id} />
       </Section>
 
       <Section title="Build">

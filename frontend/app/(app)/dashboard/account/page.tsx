@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState, type FormEvent } from "reac
 import { useAuth } from "@/app/providers";
 import { SessionRow } from "@/components/dashboard/SessionRow";
 import { GithubIcon } from "@/components/icons";
+import { MascotSettingsSection } from "@/components/mascot/MascotSettingsSection";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { useSignOut } from "@/components/shell/use-sign-out";
 import { AlertDialog } from "@/components/ui/AlertDialog";
@@ -43,6 +44,7 @@ function AccountPageContent() {
       <div className="flex flex-col">
         <GitTokenSection hasToken={user?.hasGitToken ?? false} onChanged={refreshUser} />
         <PasswordSection />
+        <MascotSettingsSection />
         <SessionsSection />
       </div>
     </div>

@@ -2,9 +2,11 @@
 
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Command } from "cmdk";
-import { Search } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { OPPY_PRIORITY, useOppy } from "@/components/mascot/mascot-context";
+import { OppyPaletteGroup } from "@/components/mascot/OppyPaletteGroup";
+import { PaletteOppy } from "@/components/mascot/PaletteOppy";
 import { useCopy } from "@/components/ui/CopyButton";
 import { Kbd } from "@/components/ui/Kbd";
 import { backdropMotion, dialogMotion } from "@/components/ui/styles";
@@ -39,6 +41,7 @@ export function CommandPalette() {
   const themePreference = useThemePreference();
   const { signOut } = useSignOut();
   const { copied, copy } = useCopy(600);
+  const oppy = useOppy();
 
   const currentProject = projectId ? findProject(projectId) : undefined;
   const querying = search.trim().length > 0;
@@ -57,6 +60,7 @@ export function CommandPalette() {
 
   function navigate(href: string) {
     close();
+    oppy.play("travel");
     router.push(href);
   }
 
@@ -80,7 +84,7 @@ export function CommandPalette() {
             <BaseDialog.Title className="sr-only">Command palette</BaseDialog.Title>
             <Command label="Command palette" filter={paletteFilter} className="flex min-h-0 flex-col">
               <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3">
-                <Search width={16} height={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-subtle" />
+                <PaletteOppy search={search} />
                 <Command.Input
                   value={search}
                   onValueChange={setSearch}
@@ -111,21 +115,26 @@ export function CommandPalette() {
                   themePreference={themePreference}
                   onDeploy={(project) => {
                     close();
-                    createDeployment(project.id).catch(() => undefined);
+                    // The shell's DeployWatcher plays the launch once the API accepts it.
+                    createDeployment(project.id).catch(() => oppy.play("exclaim", OPPY_PRIORITY.status));
                   }}
                   onNavigate={navigate}
                   onCopyUrl={(url) => {
                     void copy(url).then((ok) => {
-                      if (ok) setTimeout(close, 600);
+                      if (!ok) return;
+                      oppy.play("wink");
+                      setTimeout(close, 600);
                     });
                   }}
                   onOpenLive={(url) => {
                     close();
+                    oppy.play("travel");
                     window.open(url, "_blank", "noopener,noreferrer");
                   }}
                   onTheme={(preference) => {
                     setThemePreference(preference);
                     close();
+                    oppy.play("wink");
                   }}
                   onToggleSidebar={() => {
                     close();
@@ -138,6 +147,9 @@ export function CommandPalette() {
                 />
 
                 <NavigationGroup projectId={projectId} onNavigate={navigate} />
+
+                {/* Only when searching ("oppy", "move", "tuck"...): keeps the default list short. */}
+                {querying && <OppyPaletteGroup onDone={close} />}
               </Command.List>
 
               <div className="flex h-9 shrink-0 items-center gap-3 border-t border-border px-3 text-caption text-text-subtle">

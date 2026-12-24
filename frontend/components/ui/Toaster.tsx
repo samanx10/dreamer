@@ -1,9 +1,15 @@
 "use client";
 
 import { CheckCircle2, Info, TriangleAlert, XCircle } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { Toaster as SonnerToaster } from "sonner";
+import { oppyInToastCorner, useOppyPrefs } from "@/lib/mascot/oppy-prefs";
 import { Spinner } from "./Spinner";
+
+/** On app pages Oppy may sit low on the right (OppyDock): then toasts stack above it. */
+const OPPY_DOCK_CLEARANCE = 80;
+const isAppPath = (path: string | null) => !!path && (path.startsWith("/dashboard") || path.startsWith("/project"));
 
 export { toast } from "sonner";
 
@@ -28,13 +34,15 @@ export function Toaster() {
     () => window.matchMedia(MOBILE_QUERY).matches,
     () => false,
   );
+  const oppy = useOppyPrefs();
+  const docked = isAppPath(usePathname()) && oppyInToastCorner(oppy);
 
   return (
     <SonnerToaster
       position={isMobile ? "top-center" : "bottom-right"}
       visibleToasts={3}
       gap={8}
-      offset={16}
+      offset={docked ? { bottom: OPPY_DOCK_CLEARANCE, right: 16 } : 16}
       mobileOffset={12}
       icons={{
         success: <CheckCircle2 {...iconProps} className="text-success" />,

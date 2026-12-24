@@ -2,6 +2,7 @@ import { apiFetch } from "./api-client";
 import { ApiError, extractRequestId } from "./api-error";
 import * as authApi from "./auth";
 import { runMutation, type MutationOptions } from "./mutation";
+import { notifyDeploymentEvent } from "./deployment-events";
 import { notifyProjectsChanged } from "./projects-events";
 export { ApiError, describeApiError, getErrorRequestId } from "./api-error";
 export { isReportedError, type MutationOptions } from "./mutation";
@@ -234,7 +235,10 @@ export function createDeployment(projectId: string, branch?: string, opts?: Muta
     success: "Deployment started",
     successAction: deploymentLogsAction,
     error: "Couldn't start deployment",
-    onSuccess: notifyProjectsChanged,
+    onSuccess: (deployment) => {
+      notifyProjectsChanged();
+      notifyDeploymentEvent({ kind: "started", deployment });
+    },
     ...opts,
   });
 }
@@ -292,7 +296,10 @@ export function rollbackDeployment(deploymentId: string, opts?: MutationOptions)
       mode === "instant" ? "Rolled back instantly" : `Rebuilding ${deployment.commitHash?.slice(0, 7) ?? deployment.slug}`,
     successAction: ({ deployment, mode }) => (mode === "rebuild" ? deploymentLogsAction(deployment) : undefined),
     error: "Couldn't roll back",
-    onSuccess: notifyProjectsChanged,
+    onSuccess: ({ deployment, mode }) => {
+      notifyProjectsChanged();
+      notifyDeploymentEvent({ kind: "rolledBack", deployment, mode });
+    },
     ...opts,
   });
 }
@@ -307,7 +314,10 @@ export function stopDeployment(deploymentId: string, opts?: MutationOptions): Pr
     // A stop during STARTING is recorded and finishes once the start settles.
     success: (deployment) => (deployment.status === "STARTING" ? "Stopping…" : "Deployment stopped"),
     error: "Couldn't stop deployment",
-    onSuccess: notifyProjectsChanged,
+    onSuccess: (deployment) => {
+      notifyProjectsChanged();
+      notifyDeploymentEvent({ kind: "stopped", deployment });
+    },
     ...opts,
   });
 }
@@ -322,7 +332,10 @@ export function promoteDeployment(deploymentId: string, opts?: MutationOptions):
     },
     success: "Promoted to production",
     error: "Couldn't promote deployment",
-    onSuccess: notifyProjectsChanged,
+    onSuccess: (deployment) => {
+      notifyProjectsChanged();
+      notifyDeploymentEvent({ kind: "promoted", deployment });
+    },
     ...opts,
   });
 }

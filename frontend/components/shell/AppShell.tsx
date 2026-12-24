@@ -5,6 +5,9 @@ import { useEffect, type ReactNode } from "react";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { ShortcutSheet } from "@/components/command/ShortcutSheet";
 import { useGlobalShortcuts } from "@/components/command/use-global-shortcuts";
+import { DeployWatcher } from "@/components/mascot/DeployWatcher";
+import { MascotProvider } from "@/components/mascot/mascot-context";
+import { OppyDock } from "@/components/mascot/OppyDock";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import { setMutationNavigator } from "@/lib/mutation";
 import { useSidebarCollapsed } from "@/lib/sidebar";
@@ -37,11 +40,13 @@ function ShellFrame({ children }: { children: ReactNode }) {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 outline-hidden md:px-6">
+        <main id="main" tabIndex={-1} className="flex-1 px-4 pt-6 pb-24 outline-hidden md:px-6">
           <div className="mx-auto w-full max-w-content">{children}</div>
         </main>
       </div>
       <MobileNav />
+      <DeployWatcher />
+      <OppyDock />
       <CommandPalette />
       <ShortcutSheet />
     </div>
@@ -55,9 +60,11 @@ function ShellFrame({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ShellProvider>
-      <TooltipProvider>
-        <ShellFrame>{children}</ShellFrame>
-      </TooltipProvider>
+      <MascotProvider>
+        <TooltipProvider>
+          <ShellFrame>{children}</ShellFrame>
+        </TooltipProvider>
+      </MascotProvider>
     </ShellProvider>
   );
 }
