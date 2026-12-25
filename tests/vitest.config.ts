@@ -31,7 +31,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@api': path.resolve(__dirname, '../api-server/src'),
-      resend: path.resolve(__dirname, '../api-server/node_modules/resend'),
       bcryptjs: path.resolve(__dirname, '../api-server/node_modules/bcryptjs'),
     },
   },

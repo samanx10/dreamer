@@ -62,6 +62,10 @@ const defs = {
   authError: { blocks: [b("alert", 2.4)] },
   /** Saving: a beat of thinking, then a wink. */
   save: { blocks: [b("thinking", 1.2), b("wink", 1.6)] },
+  /** Refresh pressed: one lap of the rings. */
+  refresh: { blocks: [b("orbit", 2.4)] },
+  /** A slow answer: think once, without looping. */
+  lookup: { blocks: [b("thinking", 2.6)] },
   /** Going somewhere: navigation, OAuth, promote, rollback, the void. */
   travel: { blocks: [b("comet", 2.4)] },
   /** Easter egg: everything bloub can do, in one go. */

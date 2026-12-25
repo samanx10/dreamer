@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers";
 import { FullPageSpinner } from "@/components/ui/FullPageSpinner";
@@ -29,10 +29,11 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   const signedIn = !loading && Boolean(user);
   const holding = signedIn || (loading && hinted);
 
+  const sent = useRef(false);
   useEffect(() => {
-    if (!signedIn) return;
-    const target = new URLSearchParams(window.location.search).get("redirect");
-    router.replace(safeRedirect(target));
+    if (!signedIn || sent.current) return;
+    sent.current = true;
+    router.replace(safeRedirect(new URLSearchParams(window.location.search).get("redirect")));
   }, [signedIn, router]);
 
   // Hand control from the pre-paint script to React once it has decided.

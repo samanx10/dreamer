@@ -36,6 +36,7 @@ export type ProjectMetricIntervalAvgAggregateOutputType = {
   bytesTransferred: number | null
   responseTimeSumMs: number | null
   responseTimeMaxMs: number | null
+  latencyHistogram: number | null
 }
 
 export type ProjectMetricIntervalSumAggregateOutputType = {
@@ -48,6 +49,7 @@ export type ProjectMetricIntervalSumAggregateOutputType = {
   bytesTransferred: bigint | null
   responseTimeSumMs: bigint | null
   responseTimeMaxMs: number | null
+  latencyHistogram: number[]
 }
 
 export type ProjectMetricIntervalMinAggregateOutputType = {
@@ -95,6 +97,7 @@ export type ProjectMetricIntervalCountAggregateOutputType = {
   bytesTransferred: number
   responseTimeSumMs: number
   responseTimeMaxMs: number
+  latencyHistogram: number
   updatedAt: number
   _all: number
 }
@@ -110,6 +113,7 @@ export type ProjectMetricIntervalAvgAggregateInputType = {
   bytesTransferred?: true
   responseTimeSumMs?: true
   responseTimeMaxMs?: true
+  latencyHistogram?: true
 }
 
 export type ProjectMetricIntervalSumAggregateInputType = {
@@ -122,6 +126,7 @@ export type ProjectMetricIntervalSumAggregateInputType = {
   bytesTransferred?: true
   responseTimeSumMs?: true
   responseTimeMaxMs?: true
+  latencyHistogram?: true
 }
 
 export type ProjectMetricIntervalMinAggregateInputType = {
@@ -169,6 +174,7 @@ export type ProjectMetricIntervalCountAggregateInputType = {
   bytesTransferred?: true
   responseTimeSumMs?: true
   responseTimeMaxMs?: true
+  latencyHistogram?: true
   updatedAt?: true
   _all?: true
 }
@@ -272,6 +278,7 @@ export type ProjectMetricIntervalGroupByOutputType = {
   bytesTransferred: bigint
   responseTimeSumMs: bigint
   responseTimeMaxMs: number
+  latencyHistogram: number[]
   updatedAt: Date
   _count: ProjectMetricIntervalCountAggregateOutputType | null
   _avg: ProjectMetricIntervalAvgAggregateOutputType | null
@@ -311,6 +318,7 @@ export type ProjectMetricIntervalWhereInput = {
   bytesTransferred?: Prisma.BigIntFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeSumMs?: Prisma.BigIntFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeMaxMs?: Prisma.IntFilter<"ProjectMetricInterval"> | number
+  latencyHistogram?: Prisma.IntNullableListFilter<"ProjectMetricInterval">
   updatedAt?: Prisma.DateTimeFilter<"ProjectMetricInterval"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
 }
@@ -328,6 +336,7 @@ export type ProjectMetricIntervalOrderByWithRelationInput = {
   bytesTransferred?: Prisma.SortOrder
   responseTimeSumMs?: Prisma.SortOrder
   responseTimeMaxMs?: Prisma.SortOrder
+  latencyHistogram?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   project?: Prisma.ProjectOrderByWithRelationInput
 }
@@ -349,6 +358,7 @@ export type ProjectMetricIntervalWhereUniqueInput = Prisma.AtLeast<{
   bytesTransferred?: Prisma.BigIntFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeSumMs?: Prisma.BigIntFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeMaxMs?: Prisma.IntFilter<"ProjectMetricInterval"> | number
+  latencyHistogram?: Prisma.IntNullableListFilter<"ProjectMetricInterval">
   updatedAt?: Prisma.DateTimeFilter<"ProjectMetricInterval"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
 }, "id" | "projectId_intervalStart">
@@ -366,6 +376,7 @@ export type ProjectMetricIntervalOrderByWithAggregationInput = {
   bytesTransferred?: Prisma.SortOrder
   responseTimeSumMs?: Prisma.SortOrder
   responseTimeMaxMs?: Prisma.SortOrder
+  latencyHistogram?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ProjectMetricIntervalCountOrderByAggregateInput
   _avg?: Prisma.ProjectMetricIntervalAvgOrderByAggregateInput
@@ -390,6 +401,7 @@ export type ProjectMetricIntervalScalarWhereWithAggregatesInput = {
   bytesTransferred?: Prisma.BigIntWithAggregatesFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeSumMs?: Prisma.BigIntWithAggregatesFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeMaxMs?: Prisma.IntWithAggregatesFilter<"ProjectMetricInterval"> | number
+  latencyHistogram?: Prisma.IntNullableListFilter<"ProjectMetricInterval">
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ProjectMetricInterval"> | Date | string
 }
 
@@ -405,6 +417,7 @@ export type ProjectMetricIntervalCreateInput = {
   bytesTransferred?: bigint | number
   responseTimeSumMs?: bigint | number
   responseTimeMaxMs?: number
+  latencyHistogram?: Prisma.ProjectMetricIntervalCreatelatencyHistogramInput | number[]
   updatedAt?: Date | string
   project: Prisma.ProjectCreateNestedOneWithoutMetricIntervalsInput
 }
@@ -422,6 +435,7 @@ export type ProjectMetricIntervalUncheckedCreateInput = {
   bytesTransferred?: bigint | number
   responseTimeSumMs?: bigint | number
   responseTimeMaxMs?: number
+  latencyHistogram?: Prisma.ProjectMetricIntervalCreatelatencyHistogramInput | number[]
   updatedAt?: Date | string
 }
 
@@ -437,6 +451,7 @@ export type ProjectMetricIntervalUpdateInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   project?: Prisma.ProjectUpdateOneRequiredWithoutMetricIntervalsNestedInput
 }
@@ -454,6 +469,7 @@ export type ProjectMetricIntervalUncheckedUpdateInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -470,6 +486,7 @@ export type ProjectMetricIntervalCreateManyInput = {
   bytesTransferred?: bigint | number
   responseTimeSumMs?: bigint | number
   responseTimeMaxMs?: number
+  latencyHistogram?: Prisma.ProjectMetricIntervalCreatelatencyHistogramInput | number[]
   updatedAt?: Date | string
 }
 
@@ -485,6 +502,7 @@ export type ProjectMetricIntervalUpdateManyMutationInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -501,6 +519,7 @@ export type ProjectMetricIntervalUncheckedUpdateManyInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -512,6 +531,14 @@ export type ProjectMetricIntervalListRelationFilter = {
 
 export type ProjectMetricIntervalOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
+}
+
+export type IntNullableListFilter<$PrismaModel = never> = {
+  equals?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel> | null
+  has?: number | Prisma.IntFieldRefInput<$PrismaModel> | null
+  hasEvery?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel>
+  hasSome?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel>
+  isEmpty?: boolean
 }
 
 export type ProjectMetricIntervalProjectIdIntervalStartCompoundUniqueInput = {
@@ -532,6 +559,7 @@ export type ProjectMetricIntervalCountOrderByAggregateInput = {
   bytesTransferred?: Prisma.SortOrder
   responseTimeSumMs?: Prisma.SortOrder
   responseTimeMaxMs?: Prisma.SortOrder
+  latencyHistogram?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
@@ -545,6 +573,7 @@ export type ProjectMetricIntervalAvgOrderByAggregateInput = {
   bytesTransferred?: Prisma.SortOrder
   responseTimeSumMs?: Prisma.SortOrder
   responseTimeMaxMs?: Prisma.SortOrder
+  latencyHistogram?: Prisma.SortOrder
 }
 
 export type ProjectMetricIntervalMaxOrderByAggregateInput = {
@@ -589,6 +618,7 @@ export type ProjectMetricIntervalSumOrderByAggregateInput = {
   bytesTransferred?: Prisma.SortOrder
   responseTimeSumMs?: Prisma.SortOrder
   responseTimeMaxMs?: Prisma.SortOrder
+  latencyHistogram?: Prisma.SortOrder
 }
 
 export type ProjectMetricIntervalCreateNestedManyWithoutProjectInput = {
@@ -633,6 +663,15 @@ export type ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput = 
   deleteMany?: Prisma.ProjectMetricIntervalScalarWhereInput | Prisma.ProjectMetricIntervalScalarWhereInput[]
 }
 
+export type ProjectMetricIntervalCreatelatencyHistogramInput = {
+  set: number[]
+}
+
+export type ProjectMetricIntervalUpdatelatencyHistogramInput = {
+  set?: number[]
+  push?: number | number[]
+}
+
 export type ProjectMetricIntervalCreateWithoutProjectInput = {
   id?: string
   intervalStart: Date | string
@@ -645,6 +684,7 @@ export type ProjectMetricIntervalCreateWithoutProjectInput = {
   bytesTransferred?: bigint | number
   responseTimeSumMs?: bigint | number
   responseTimeMaxMs?: number
+  latencyHistogram?: Prisma.ProjectMetricIntervalCreatelatencyHistogramInput | number[]
   updatedAt?: Date | string
 }
 
@@ -660,6 +700,7 @@ export type ProjectMetricIntervalUncheckedCreateWithoutProjectInput = {
   bytesTransferred?: bigint | number
   responseTimeSumMs?: bigint | number
   responseTimeMaxMs?: number
+  latencyHistogram?: Prisma.ProjectMetricIntervalCreatelatencyHistogramInput | number[]
   updatedAt?: Date | string
 }
 
@@ -705,6 +746,7 @@ export type ProjectMetricIntervalScalarWhereInput = {
   bytesTransferred?: Prisma.BigIntFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeSumMs?: Prisma.BigIntFilter<"ProjectMetricInterval"> | bigint | number
   responseTimeMaxMs?: Prisma.IntFilter<"ProjectMetricInterval"> | number
+  latencyHistogram?: Prisma.IntNullableListFilter<"ProjectMetricInterval">
   updatedAt?: Prisma.DateTimeFilter<"ProjectMetricInterval"> | Date | string
 }
 
@@ -720,6 +762,7 @@ export type ProjectMetricIntervalCreateManyProjectInput = {
   bytesTransferred?: bigint | number
   responseTimeSumMs?: bigint | number
   responseTimeMaxMs?: number
+  latencyHistogram?: Prisma.ProjectMetricIntervalCreatelatencyHistogramInput | number[]
   updatedAt?: Date | string
 }
 
@@ -735,6 +778,7 @@ export type ProjectMetricIntervalUpdateWithoutProjectInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -750,6 +794,7 @@ export type ProjectMetricIntervalUncheckedUpdateWithoutProjectInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -765,6 +810,7 @@ export type ProjectMetricIntervalUncheckedUpdateManyWithoutProjectInput = {
   bytesTransferred?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeSumMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   responseTimeMaxMs?: Prisma.IntFieldUpdateOperationsInput | number
+  latencyHistogram?: Prisma.ProjectMetricIntervalUpdatelatencyHistogramInput | number[]
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -783,6 +829,7 @@ export type ProjectMetricIntervalSelect<ExtArgs extends runtime.Types.Extensions
   bytesTransferred?: boolean
   responseTimeSumMs?: boolean
   responseTimeMaxMs?: boolean
+  latencyHistogram?: boolean
   updatedAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectMetricInterval"]>
@@ -800,6 +847,7 @@ export type ProjectMetricIntervalSelectCreateManyAndReturn<ExtArgs extends runti
   bytesTransferred?: boolean
   responseTimeSumMs?: boolean
   responseTimeMaxMs?: boolean
+  latencyHistogram?: boolean
   updatedAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectMetricInterval"]>
@@ -817,6 +865,7 @@ export type ProjectMetricIntervalSelectUpdateManyAndReturn<ExtArgs extends runti
   bytesTransferred?: boolean
   responseTimeSumMs?: boolean
   responseTimeMaxMs?: boolean
+  latencyHistogram?: boolean
   updatedAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectMetricInterval"]>
@@ -834,10 +883,11 @@ export type ProjectMetricIntervalSelectScalar = {
   bytesTransferred?: boolean
   responseTimeSumMs?: boolean
   responseTimeMaxMs?: boolean
+  latencyHistogram?: boolean
   updatedAt?: boolean
 }
 
-export type ProjectMetricIntervalOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "intervalStart" | "requestCount" | "visitorCount" | "status2xx" | "status3xx" | "status4xx" | "status5xx" | "bytesTransferred" | "responseTimeSumMs" | "responseTimeMaxMs" | "updatedAt", ExtArgs["result"]["projectMetricInterval"]>
+export type ProjectMetricIntervalOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "intervalStart" | "requestCount" | "visitorCount" | "status2xx" | "status3xx" | "status4xx" | "status5xx" | "bytesTransferred" | "responseTimeSumMs" | "responseTimeMaxMs" | "latencyHistogram" | "updatedAt", ExtArgs["result"]["projectMetricInterval"]>
 export type ProjectMetricIntervalInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }
@@ -866,6 +916,7 @@ export type $ProjectMetricIntervalPayload<ExtArgs extends runtime.Types.Extensio
     bytesTransferred: bigint
     responseTimeSumMs: bigint
     responseTimeMaxMs: number
+    latencyHistogram: number[]
     updatedAt: Date
   }, ExtArgs["result"]["projectMetricInterval"]>
   composites: {}
@@ -1303,6 +1354,7 @@ export interface ProjectMetricIntervalFieldRefs {
   readonly bytesTransferred: Prisma.FieldRef<"ProjectMetricInterval", 'BigInt'>
   readonly responseTimeSumMs: Prisma.FieldRef<"ProjectMetricInterval", 'BigInt'>
   readonly responseTimeMaxMs: Prisma.FieldRef<"ProjectMetricInterval", 'Int'>
+  readonly latencyHistogram: Prisma.FieldRef<"ProjectMetricInterval", 'Int[]'>
   readonly updatedAt: Prisma.FieldRef<"ProjectMetricInterval", 'DateTime'>
 }
     

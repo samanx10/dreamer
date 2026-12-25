@@ -52,12 +52,14 @@ export interface CopyButtonProps {
   label?: string;
   /** "icon" is a square button; "inline" shows the word Copy / Copied. */
   variant?: "icon" | "inline";
+  /** The word(s) on an "inline" button, when "Copy" alone doesn't say what. */
+  text?: string;
   size?: "sm" | "md";
   className?: string;
 }
 
 /** Inline "Copied" feedback for 1.5s, announced politely. Copy actions never toast. */
-export function CopyButton({ value, label = "Copy", variant = "icon", size = "sm", className }: CopyButtonProps) {
+export function CopyButton({ value, label = "Copy", variant = "icon", text = "Copy", size = "sm", className }: CopyButtonProps) {
   const { copied, copy } = useCopy();
   const Icon = copied ? Check : Copy;
 
@@ -75,7 +77,7 @@ export function CopyButton({ value, label = "Copy", variant = "icon", size = "sm
       )}
     >
       <Icon width={14} height={14} strokeWidth={1.75} aria-hidden />
-      {variant === "inline" && <span>{copied ? "Copied" : "Copy"}</span>}
+      {variant === "inline" && <span>{copied ? "Copied" : text}</span>}
       <span className="sr-only" aria-live="polite">
         {copied ? "Copied" : ""}
       </span>

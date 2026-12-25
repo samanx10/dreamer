@@ -1,4 +1,5 @@
 import 'express';
+import type { ApiTokenContext } from '../api-tokens/api-token.types';
 
 export interface AuthenticatedUser {
   id: string;
@@ -9,6 +10,8 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthenticatedUser;
+      /** Set only when the request was made with an API token (api-tokens/api-token.middleware.ts). */
+      apiToken?: ApiTokenContext;
     }
   }
 }

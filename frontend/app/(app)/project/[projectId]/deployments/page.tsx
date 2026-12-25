@@ -1,7 +1,7 @@
 "use client";
 
 import { FilterX, Rocket } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DeploymentFilterBar,
   EMPTY_DEPLOYMENT_FILTERS,
@@ -16,9 +16,12 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SkeletonGroup } from "@/components/ui/Skeleton";
 import { listDeployments } from "@/lib/dashboard-api";
 import type { Deployment } from "@/lib/dashboard-types";
+import { mergeFirstPage } from "@/lib/deployment-list";
 import { pluralize } from "@/lib/format";
 import { useProject } from "@/lib/project-context";
 import { useProjects } from "@/lib/projects-context";
+import { useCoalesced } from "@/lib/use-coalesced";
+import { affectsProject, useUserEvents } from "@/lib/user-events";
 
 const PAGE_SIZE = 20;
 
@@ -76,6 +79,31 @@ export default function DeploymentsListPage() {
       });
     return () => controller.abort();
   }, [project.id, query, reloadKey]);
+
+  // Live updates refetch the first page in place: no skeleton, and loaded pages stay.
+  const latest = useRef({ projectId: project.id, query, deployments, nextCursor, request: 0 });
+  useEffect(() => {
+    Object.assign(latest.current, { projectId: project.id, query, deployments, nextCursor });
+  });
+  const refreshInPlace = useCoalesced(() => {
+    // Still on its first load, which may have read the list before this change.
+    if (!deployments) return setReloadKey((k) => k + 1);
+    const request = ++latest.current.request;
+    listDeployments(project.id, toQuery(query))
+      .then((first) => {
+        const now = latest.current;
+        if (request !== now.request || now.projectId !== project.id || now.query !== query || !now.deployments) return;
+        const next = mergeFirstPage({ deployments: now.deployments, nextCursor: now.nextCursor }, first);
+        setDeployments(next.deployments);
+        setNextCursor(next.nextCursor);
+      })
+      .catch(() => {
+        // The list on screen is still right as of its last load; the next event tries again.
+      });
+  });
+  useUserEvents((event) => {
+    if (affectsProject(event, project.id)) refreshInPlace();
+  });
 
   const loadMore = useCallback(async () => {
     if (!nextCursor) return;

@@ -1,4 +1,4 @@
-import { useId, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
  * `footer` (the Save button) submits it.
  */
 export function SettingsSection({
+  id,
   title,
   description,
   children,
@@ -16,6 +17,8 @@ export function SettingsSection({
   onSubmit,
   className,
 }: {
+  /** Link target: /settings#id. */
+  id?: string;
   title: string;
   description: ReactNode;
   children: ReactNode;
@@ -24,6 +27,13 @@ export function SettingsSection({
   className?: string;
 }) {
   const headingId = useId();
+  const anchor = useRef<HTMLElement>(null);
+
+  // The page renders after the project loads, too late for the browser's own hash scroll.
+  useEffect(() => {
+    if (id && window.location.hash === `#${id}`) anchor.current?.scrollIntoView({ block: "start" });
+  }, [id]);
+
   const body = (
     <>
       {children}
@@ -33,8 +43,10 @@ export function SettingsSection({
 
   return (
     <section
+      id={id}
+      ref={anchor}
       aria-labelledby={headingId}
-      className={cn("grid gap-4 border-t border-border py-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-8", className)}
+      className={cn("grid scroll-mt-12 gap-4 border-t border-border py-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-8", className)}
     >
       <div className="flex flex-col gap-1">
         <h3 id={headingId} className="text-title-sm text-text">

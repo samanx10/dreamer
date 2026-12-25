@@ -108,6 +108,95 @@ describe('DeploymentLogBuffer', () => {
     expect(emitted).toEqual(['first', 'second']);
   });
 
+  it("uses build-engine's own numbering, without touching Redis", async () => {
+    const buffer = new DeploymentLogBuffer(10_000, 50);
+    const stored = buffer.push('dep', { ...line('a'), lineId: 'run-7', seq: 7 });
+    await buffer.flush('dep');
+    await expect(stored).resolves.toMatchObject({ sequence: 7, message: 'a' });
+    expect(redisMock.incrby).not.toHaveBeenCalled();
+    expect(prismaMock.deploymentLog.createManyAndReturn).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ lineId: 'run-7', sequence: 7 })],
+      skipDuplicates: true,
+    });
+    expect(prismaMock.deploymentLog.findMany).not.toHaveBeenCalled();
+  });
+
+  it('ignores an identity it could not store', async () => {
+    const buffer = new DeploymentLogBuffer(10_000, 50);
+    const bad = [
+      { lineId: 'x'.repeat(65), seq: 1 },
+      { lineId: 'ok', seq: 2 ** 31 },
+      { lineId: 'ok', seq: 1.5 },
+      { lineId: 'ok' },
+      { seq: 4 },
+    ];
+    for (const identity of bad) void buffer.push('dep', { ...line('m'), ...identity });
+    await buffer.flush('dep');
+    const [{ data }] = prismaMock.deploymentLog.createManyAndReturn.mock.calls[0]!;
+    expect(data.map((d: { lineId: unknown; sequence: number }) => [d.lineId, d.sequence])).toEqual([1, 2, 3, 4, 5].map((n) => [null, n]));
+  });
+
+  describe('two API processes receiving the same lines', () => {
+    // A table with the unique index: a repeated (deploymentId, lineId) is skipped, NULLs never are.
+    let table: Array<Record<string, any>>;
+    beforeEach(() => {
+      table = [];
+      prismaMock.deploymentLog.createManyAndReturn.mockImplementation(async ({ data, skipDuplicates }: any) => {
+        const inserted: typeof table = [];
+        for (const d of data) {
+          if (d.lineId && table.some((r) => r.deploymentId === d.deploymentId && r.lineId === d.lineId)) {
+            if (!skipDuplicates) throw new Error('Unique constraint failed');
+            continue;
+          }
+          const row = { ...d, id: nextId++, timestamp: new Date(), source: d.source ?? null };
+          table.push(row);
+          inserted.push(row);
+        }
+        return inserted;
+      });
+      prismaMock.deploymentLog.findMany.mockImplementation(async ({ where }: any) =>
+        table.filter((r) => r.deploymentId === where.deploymentId && where.lineId.in.includes(r.lineId))
+      );
+    });
+
+    function process() {
+      const buffer = new DeploymentLogBuffer(10_000, 50);
+      const seen: Array<{ id: string; sequence: number; message: string }> = [];
+      buffer.setEmitter((_id, logs) => seen.push(...logs));
+      return { buffer, seen };
+    }
+
+    it('stores each line once, and each viewer gets it once with the same id', async () => {
+      const a = process();
+      const b = process();
+      const lines = Array.from({ length: 12 }, (_, i) => ({ ...line(`l${i + 1}`), lineId: `run-${i + 1}`, seq: i + 1 }));
+      // Batches that don't line up, so inserts overlap partly.
+      const send = async (p: ReturnType<typeof process>, from: number, to: number) => {
+        for (const l of lines.slice(from, to)) void p.buffer.push('dep', l);
+        await p.buffer.flush('dep');
+      };
+      await send(b, 0, 5);
+      await send(a, 0, 10);
+      await send(b, 5, 12);
+      await send(a, 10, 12);
+
+      const expected = lines.map((l) => l.message);
+      expect(table).toHaveLength(12);
+      expect([...table].sort((x, y) => x.sequence - y.sequence).map((r) => r.message)).toEqual(expected);
+      expect(a.seen.map((l) => l.message)).toEqual(expected);
+      expect(b.seen).toEqual(a.seen);
+    });
+
+    it('still stores lines from an old build image, which carry no id', async () => {
+      const a = process();
+      void a.buffer.push('dep', line('same'));
+      void a.buffer.push('dep', line('same'));
+      await a.buffer.flush('dep');
+      expect(table.map((r) => [r.lineId, r.sequence])).toEqual([[null, 1], [null, 2]]);
+      expect(a.seen).toHaveLength(2);
+    });
+  });
+
   it('flushAll writes every deployment (shutdown)', async () => {
     const buffer = new DeploymentLogBuffer(10_000, 50);
     void buffer.push('a', line('x'));

@@ -198,6 +198,8 @@ export class DockerDeploymentEngine implements DeploymentEngine {
       S3_FORCE_PATH_STYLE: String(env.S3_FORCE_PATH_STYLE),
       S3_BUCKET: env.S3_BUCKET,
       BASE_DOMAIN: env.BASE_DOMAIN,
+      APP_URL_SCHEME: env.APP_URL_SCHEME,
+      ...(env.APP_URL_PORT ? { APP_URL_PORT: String(env.APP_URL_PORT) } : {}),
       ...Object.fromEntries(job.userEnvVars.map((v) => [v.name, v.value])),
       // Same vars again, JSON-encoded. The flat spread above can't be picked
       // apart from REDIS_URL/AWS_*/etc., which is fine for runStaticBuild()

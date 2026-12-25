@@ -24,14 +24,17 @@ export interface AvatarProps {
   name: string;
   src?: string | null;
   size?: "sm" | "md";
+  /** People are circles; projects are squares. */
+  shape?: "circle" | "square";
   className?: string;
 }
 
-export function Avatar({ name, src, size = "md", className }: AvatarProps) {
+export function Avatar({ name, src, size = "md", shape = "circle", className }: AvatarProps) {
   return (
     <BaseAvatar.Root
       className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium text-text",
+        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-medium text-text",
+        shape === "circle" ? "rounded-full" : "rounded-control",
         size === "sm" ? "size-5 text-micro" : "size-7 text-caption",
         FILLS[hash(name) % FILLS.length],
         className,

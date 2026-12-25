@@ -24,6 +24,9 @@ export interface MetricsSeriesPoint {
   status4xx: number;
   status5xx: number;
   avgResponseTimeMs: number;
+  /** null when the point has too few measured requests for a percentile. */
+  p50Ms: number | null;
+  p95Ms: number | null;
   bytesTransferred: number;
 }
 
@@ -38,7 +41,17 @@ export interface MetricTotals {
   status4xx: number;
   status5xx: number;
   errorRate: number; // (status4xx + status5xx) / requests, 0 when requests is 0
-  avgResponseTimeMs: number; // true mean: total response-time-ms / total requests, both exact sums — no percentile estimation attempted, since a real p95/p99 isn't recoverable from aggregated sum+count+max (would need storing raw latency samples or a histogram, which this table doesn't)
+  serverErrorRate: number; // status5xx / requests: the site's own failures, without bots hitting 404s
+  avgResponseTimeMs: number; // true mean: total response-time-ms / total requests, both exact sums. Includes the download, unlike the percentiles.
+  /**
+   * Time to the response headers, from the merged latency histograms. null
+   * when latencySamples is below minSamples: never an estimate from the
+   * average.
+   */
+  p50Ms: number | null;
+  p95Ms: number | null;
+  /** Requests with a measured latency. Lower than `requests` when part of the range predates the histograms. */
+  latencySamples: number;
   maxResponseTimeMs: number; // exact peak observed in the range (per-interval max, then max-of-maxes)
   bytesTransferred: number;
 }
@@ -55,12 +68,58 @@ export interface MetricComparison {
   /** @deprecated Same value as `visits`. */
   visitors: number | null;
   errorRate: number | null;
+  serverErrorRate: number | null;
   avgResponseTimeMs: number | null;
+  /** null when either period has too few measured requests. */
+  p50Ms: number | null;
+  p95Ms: number | null;
+  bytesTransferred: number | null;
+}
+
+/** How the site is doing right now, independent of the selected range. Rules in health.ts. */
+export interface SiteHealth {
+  /**
+   * offline: nothing is deployed. idle: no requests in the window. quiet:
+   * too few to judge. The other three are a verdict on real traffic.
+   */
+  status: 'healthy' | 'degraded' | 'failing' | 'quiet' | 'idle' | 'offline';
+  /** Why, for degraded and failing. */
+  reason: 'server_errors' | 'slow' | null;
+  windowMinutes: number;
+  requests: number;
+  serverErrors: number;
+  p95Ms: number | null;
+  /** p95 of the day before the window. */
+  usualP95Ms: number | null;
+  /** Start of the last 5-minute interval that had a request, at most 30 days back. */
+  lastRequestAt: string | null;
+}
+
+export interface TopPath {
+  /** Normalised: no query string, identifiers replaced by ":id". */
+  path: string;
+  requests: number;
+  status4xx: number;
+  status5xx: number;
+}
+
+export interface TopPaths {
+  paths: TopPath[];
+  /** Requests with a recorded path, the ones on unlisted paths included. */
+  totalRequests: number;
 }
 
 export interface ProjectMetricsSummary {
   range: MetricsRange;
   totals: MetricTotals;
+  previousTotals: MetricTotals;
   comparedToPreviousPeriod: MetricComparison;
+  /** One point per bucket over the whole range, quiet ones included. */
   series: MetricsSeriesPoint[];
+  /** The period before, point for point. */
+  previousSeries: MetricsSeriesPoint[];
+  topPaths: TopPaths;
+  health: SiteHealth;
+  /** Requests a percentile needs before it's reported. */
+  minSamples: { p50: number; p95: number };
 }

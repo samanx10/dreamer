@@ -1,6 +1,8 @@
-import { BadRequestError } from '../lib/errors';
+import { env } from '../lib/env';
+import { BadRequestError, NotFoundError } from '../lib/errors';
 
-const GITHUB_API_BASE = 'https://api.github.com';
+const GITHUB_API_BASE = env.GITHUB_API_URL;
+const GITHUB_REQUEST_TIMEOUT_MS = 10_000;
 
 /**
  * Mirrors the subset of GitHub's "Get repository content" response we use —
@@ -50,15 +52,38 @@ function githubHeaders(accessToken?: string): HeadersInit {
 }
 
 /**
+ * One GitHub API call. A read whose token GitHub rejects (expired or
+ * revoked) is repeated without it, because public data needs no token: an old
+ * token must not stop anyone importing a public repository.
+ */
+export async function githubFetch(
+  path: string,
+  accessToken?: string,
+  { method = 'GET', body }: { method?: 'GET' | 'POST'; body?: unknown } = {}
+): Promise<Response> {
+  const url = path.startsWith('/') ? `${GITHUB_API_BASE}${path}` : path;
+  const send = (token?: string) =>
+    fetch(url, {
+      method,
+      headers: { ...githubHeaders(token), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
+    });
+
+  const res = await send(accessToken);
+  return res.status === 401 && accessToken && method === 'GET' ? send() : res;
+}
+
+/**
  * Lists every repo the operator's PAT can see — `GET /user/repos`,
  * authenticated, public and private repos in one call. This is the entire
  * "Import Git Repository" list: one token, whatever it can see.
  */
 export async function listOwnRepos(accessToken: string): Promise<GithubSearchRepoEntry[]> {
   const PER_PAGE = 100;
-  const res = await fetch(
-    `${GITHUB_API_BASE}/user/repos?per_page=${PER_PAGE}&sort=updated&affiliation=owner,collaborator,organization_member`,
-    { headers: githubHeaders(accessToken) }
+  const res = await githubFetch(
+    `/user/repos?per_page=${PER_PAGE}&sort=updated&affiliation=owner,collaborator,organization_member`,
+    accessToken
   );
 
   if (!res.ok) {
@@ -87,10 +112,7 @@ export async function searchPublicRepos(accessToken: string | undefined, query: 
   const PER_PAGE = 20;
   const q = `${query} in:name is:public`;
 
-  const res = await fetch(
-    `${GITHUB_API_BASE}/search/repositories?q=${encodeURIComponent(q)}&per_page=${PER_PAGE}`,
-    { headers: githubHeaders(accessToken) }
-  );
+  const res = await githubFetch(`/search/repositories?q=${encodeURIComponent(q)}&per_page=${PER_PAGE}`, accessToken);
 
   if (!res.ok) {
     throw new BadRequestError('Could not search GitHub repositories', 'GITHUB_SEARCH_REPOS_FAILED');
@@ -126,6 +148,29 @@ export interface GithubSearchRepoEntry {
   updatedAt: string;
 }
 
+/** One repository, by exact name: public, or private if the token can see it. The returned fullName is GitHub's: after a rename it differs from what was asked for. */
+export async function getRepo(accessToken: string | undefined, repoFullName: string): Promise<GithubSearchRepoEntry> {
+  const res = await githubFetch(`/repos/${repoFullName}`, accessToken);
+  if (!res.ok && res.status !== 404) {
+    throw new BadRequestError('GitHub did not answer. Try again in a moment.', 'GITHUB_REPO_LOOKUP_FAILED');
+  }
+  if (res.status === 404) {
+    throw new NotFoundError(
+      `There is no public repository ${repoFullName}, and ${accessToken ? "the saved Git token can't see a private one by that name" : 'no Git token is saved to look for a private one'}`,
+      'GITHUB_REPO_NOT_FOUND'
+    );
+  }
+  const repo = (await res.json()) as GithubSearchApiEntry;
+  return {
+    repositoryId: repo.id,
+    fullName: repo.full_name,
+    name: repo.name,
+    defaultBranch: repo.default_branch,
+    isPrivate: repo.private,
+    updatedAt: repo.updated_at,
+  };
+}
+
 interface GithubBranchApiEntry {
   name: string;
   commit: { sha: string };
@@ -155,10 +200,7 @@ export async function listBranches(
   defaultBranch: string
 ): Promise<RepoBranch[]> {
   const PER_PAGE = 100;
-  const res = await fetch(
-    `${GITHUB_API_BASE}/repos/${repoFullName}/branches?per_page=${PER_PAGE}`,
-    { headers: githubHeaders(accessToken) }
-  );
+  const res = await githubFetch(`/repos/${repoFullName}/branches?per_page=${PER_PAGE}`, accessToken);
 
   if (res.status === 404) {
     throw new BadRequestError(
@@ -198,9 +240,7 @@ export async function listRepoDirectory(
   dirPath: string,
   ref: string
 ): Promise<RepoEntry[]> {
-  const res = await fetch(buildContentsUrl(repoFullName, dirPath, ref), {
-    headers: githubHeaders(accessToken),
-  });
+  const res = await githubFetch(buildContentsUrl(repoFullName, dirPath, ref), accessToken);
 
   if (res.status === 404) {
     throw new BadRequestError(
@@ -244,9 +284,7 @@ export async function fetchRepoFile(
   filePath: string,
   ref: string
 ): Promise<string | null> {
-  const res = await fetch(buildContentsUrl(repoFullName, filePath, ref), {
-    headers: githubHeaders(accessToken),
-  });
+  const res = await githubFetch(buildContentsUrl(repoFullName, filePath, ref), accessToken);
 
   if (res.status === 404) return null;
 

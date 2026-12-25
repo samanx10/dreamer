@@ -34,15 +34,15 @@ export const DEPLOYMENT_STATUS_META: Record<DeploymentStatus, DeploymentStatusMe
   ERROR: { label: "Error", tone: "danger", light: "steady" },
 };
 
-/** A QUEUED row older than this almost certainly never reached a build worker. */
+/** A QUEUED or LAUNCHING row older than this almost certainly has no build behind it. */
 export const STUCK_QUEUED_MS = 15 * 60 * 1000;
 
 /** Shown instead of "Queued" once a deployment has waited past STUCK_QUEUED_MS. */
 export const STUCK_META: DeploymentStatusMeta = { label: "Stuck", tone: "neutral", light: "steady" };
 
-/** How long a still-QUEUED deployment has waited, once that is past STUCK_QUEUED_MS; null otherwise. */
+/** How long a deployment that hasn't started building has waited, once that is past STUCK_QUEUED_MS; null otherwise. */
 export function stuckQueuedForMs(status: DeploymentStatus, queuedSince: string | undefined, now = Date.now()): number | null {
-  if (status !== "QUEUED" || !queuedSince) return null;
+  if ((status !== "QUEUED" && status !== "LAUNCHING") || !queuedSince) return null;
   const waited = now - new Date(queuedSince).getTime();
   return waited > STUCK_QUEUED_MS ? waited : null;
 }

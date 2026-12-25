@@ -53,6 +53,7 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   User: 'User',
   UserSession: 'UserSession',
+  ApiToken: 'ApiToken',
   Project: 'Project',
   Deployment: 'Deployment',
   DeploymentStateTransition: 'DeploymentStateTransition',
@@ -62,7 +63,13 @@ export const ModelName = {
   CustomDomain: 'CustomDomain',
   WebhookDelivery: 'WebhookDelivery',
   ProjectMetricInterval: 'ProjectMetricInterval',
-  AuditLog: 'AuditLog'
+  ProjectPathMetric: 'ProjectPathMetric',
+  AuditLog: 'AuditLog',
+  NotificationChannel: 'NotificationChannel',
+  NotificationEvent: 'NotificationEvent',
+  NotificationDelivery: 'NotificationDelivery',
+  NotificationDeliveryAttempt: 'NotificationDeliveryAttempt',
+  Notification: 'Notification'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -110,6 +117,23 @@ export const UserSessionScalarFieldEnum = {
 } as const
 
 export type UserSessionScalarFieldEnum = (typeof UserSessionScalarFieldEnum)[keyof typeof UserSessionScalarFieldEnum]
+
+
+export const ApiTokenScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  name: 'name',
+  tokenHash: 'tokenHash',
+  hint: 'hint',
+  scopes: 'scopes',
+  source: 'source',
+  expiresAt: 'expiresAt',
+  lastUsedAt: 'lastUsedAt',
+  revokedAt: 'revokedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ApiTokenScalarFieldEnum = (typeof ApiTokenScalarFieldEnum)[keyof typeof ApiTokenScalarFieldEnum]
 
 
 export const ProjectScalarFieldEnum = {
@@ -208,6 +232,7 @@ export const DeploymentLogScalarFieldEnum = {
   message: 'message',
   sequence: 'sequence',
   source: 'source',
+  lineId: 'lineId',
   timestamp: 'timestamp'
 } as const
 
@@ -289,10 +314,23 @@ export const ProjectMetricIntervalScalarFieldEnum = {
   bytesTransferred: 'bytesTransferred',
   responseTimeSumMs: 'responseTimeSumMs',
   responseTimeMaxMs: 'responseTimeMaxMs',
+  latencyHistogram: 'latencyHistogram',
   updatedAt: 'updatedAt'
 } as const
 
 export type ProjectMetricIntervalScalarFieldEnum = (typeof ProjectMetricIntervalScalarFieldEnum)[keyof typeof ProjectMetricIntervalScalarFieldEnum]
+
+
+export const ProjectPathMetricScalarFieldEnum = {
+  projectId: 'projectId',
+  intervalStart: 'intervalStart',
+  path: 'path',
+  requestCount: 'requestCount',
+  status4xx: 'status4xx',
+  status5xx: 'status5xx'
+} as const
+
+export type ProjectPathMetricScalarFieldEnum = (typeof ProjectPathMetricScalarFieldEnum)[keyof typeof ProjectPathMetricScalarFieldEnum]
 
 
 export const AuditLogScalarFieldEnum = {
@@ -308,6 +346,80 @@ export const AuditLogScalarFieldEnum = {
 } as const
 
 export type AuditLogScalarFieldEnum = (typeof AuditLogScalarFieldEnum)[keyof typeof AuditLogScalarFieldEnum]
+
+
+export const NotificationChannelScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  type: 'type',
+  name: 'name',
+  targetEncrypted: 'targetEncrypted',
+  targetHint: 'targetHint',
+  secretEncrypted: 'secretEncrypted',
+  enabled: 'enabled',
+  notifyOnSuccess: 'notifyOnSuccess',
+  notifyOnFailure: 'notifyOnFailure',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type NotificationChannelScalarFieldEnum = (typeof NotificationChannelScalarFieldEnum)[keyof typeof NotificationChannelScalarFieldEnum]
+
+
+export const NotificationEventScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  deploymentId: 'deploymentId',
+  type: 'type',
+  payload: 'payload',
+  dispatchedAt: 'dispatchedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type NotificationEventScalarFieldEnum = (typeof NotificationEventScalarFieldEnum)[keyof typeof NotificationEventScalarFieldEnum]
+
+
+export const NotificationDeliveryScalarFieldEnum = {
+  id: 'id',
+  eventId: 'eventId',
+  channelId: 'channelId',
+  status: 'status',
+  attemptCount: 'attemptCount',
+  roundAttempts: 'roundAttempts',
+  nextAttemptAt: 'nextAttemptAt',
+  lockedUntil: 'lockedUntil',
+  deliveredAt: 'deliveredAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type NotificationDeliveryScalarFieldEnum = (typeof NotificationDeliveryScalarFieldEnum)[keyof typeof NotificationDeliveryScalarFieldEnum]
+
+
+export const NotificationDeliveryAttemptScalarFieldEnum = {
+  id: 'id',
+  deliveryId: 'deliveryId',
+  number: 'number',
+  ok: 'ok',
+  responseStatus: 'responseStatus',
+  responseBody: 'responseBody',
+  error: 'error',
+  durationMs: 'durationMs',
+  createdAt: 'createdAt'
+} as const
+
+export type NotificationDeliveryAttemptScalarFieldEnum = (typeof NotificationDeliveryAttemptScalarFieldEnum)[keyof typeof NotificationDeliveryAttemptScalarFieldEnum]
+
+
+export const NotificationScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  eventId: 'eventId',
+  readAt: 'readAt',
+  createdAt: 'createdAt'
+} as const
+
+export type NotificationScalarFieldEnum = (typeof NotificationScalarFieldEnum)[keyof typeof NotificationScalarFieldEnum]
 
 
 export const SortOrder = {

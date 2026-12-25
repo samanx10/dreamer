@@ -10,9 +10,19 @@ import type { PublicLogLine } from './deployment.types';
  * deployment and written together, every FLUSH_INTERVAL_MS or MAX_BATCH
  * lines, whichever comes first:
  *
+ *   INSERT ... ON CONFLICT DO NOTHING RETURNING   (createManyAndReturn, one statement)
+ *
+ * Every API process subscribed to the channel gets every line and runs this.
+ * Lines carry build-engine's `lineId` and `seq`, so all of them write the same
+ * row and the unique index (deploymentId, lineId) keeps one. A process whose
+ * insert was skipped reads the stored rows back, so its own viewers still get
+ * each line, with the id and sequence everyone else sees.
+ *
+ * Lines from an older build-engine image have neither. They get a sequence
+ * from Redis, as before, and two processes still store them twice:
+ *
  *   INCRBY deploy:seq:{id} n   -> reserves sequences end-n+1 .. end, in arrival order
  *   EXPIRE (once per deployment per process)
- *   INSERT ... RETURNING        (createManyAndReturn, one statement)
  *
  * Flushes of one deployment run strictly one after another (a promise chain
  * per deployment), so sequence ranges and Socket.IO emits stay in arrival
@@ -33,6 +43,18 @@ export interface BufferedLogLine {
   level: DeploymentLog['level'];
   message: string;
   source?: string;
+  lineId?: string;
+  seq?: number;
+}
+
+const MAX_SEQUENCE = 2_147_483_647; // DeploymentLog.sequence is a Postgres integer
+
+/** The line's identity, or null when it has none (old image) or it couldn't be stored. */
+function identityOf(line: BufferedLogLine): { lineId: string; seq: number } | null {
+  const { lineId, seq } = line;
+  if (typeof lineId !== 'string' || lineId.length === 0 || lineId.length > 64) return null;
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 1 || seq > MAX_SEQUENCE) return null;
+  return { lineId, seq };
 }
 
 type LogEmitter = (deploymentId: string, logs: PublicLogLine[]) => void;
@@ -133,24 +155,26 @@ export class DeploymentLogBuffer {
 
   private async write(deploymentId: string, batch: Pending): Promise<void> {
     try {
-      const n = batch.lines.length;
-      const key = sequenceKey(deploymentId);
-      const end = await redis.incrby(key, n);
-      if (!this.expirySet.has(deploymentId)) {
-        await redis.expire(key, SEQUENCE_TTL_SECONDS);
-        this.expirySet.add(deploymentId);
-      }
-      const start = end - n + 1;
+      const identities = batch.lines.map(identityOf);
+      const unnumbered = identities.filter((identity) => !identity).length;
+      let next = unnumbered > 0 ? await this.reserveSequences(deploymentId, unnumbered) : 0;
+      const data = batch.lines.map((line, i) => ({
+        deploymentId,
+        level: line.level,
+        message: line.message,
+        source: line.source,
+        lineId: identities[i]?.lineId ?? null,
+        sequence: identities[i]?.seq ?? next++,
+      }));
 
-      const rows = await prisma.deploymentLog.createManyAndReturn({
-        data: batch.lines.map((line, i) => ({
-          deploymentId,
-          level: line.level,
-          message: line.message,
-          source: line.source,
-          sequence: start + i,
-        })),
-      });
+      const rows = await prisma.deploymentLog.createManyAndReturn({ data, skipDuplicates: true });
+      if (rows.length < data.length) {
+        // Another process stored these first. ON CONFLICT waited for its
+        // insert to commit, so the rows are readable now.
+        const inserted = new Set(rows.map((row) => row.lineId));
+        const skipped = data.flatMap(({ lineId }) => (lineId && !inserted.has(lineId) ? [lineId] : []));
+        rows.push(...(await prisma.deploymentLog.findMany({ where: { deploymentId, lineId: { in: skipped } } })));
+      }
 
       const logs = rows.map(toPublicLogLine).sort((a, b) => a.sequence - b.sequence);
       try {
@@ -158,7 +182,12 @@ export class DeploymentLogBuffer {
       } catch (err) {
         logger.error('Log emitter threw', { deploymentId, err });
       }
-      logs.forEach((log, i) => batch.waiters[i]?.resolve(log));
+      const bySequence = new Map(logs.map((log) => [log.sequence, log]));
+      batch.waiters.forEach((waiter, i) => {
+        const log = bySequence.get(data[i]!.sequence);
+        if (log) waiter.resolve(log);
+        else waiter.reject(new Error('Log line was not stored'));
+      });
     } catch (err) {
       logger.error('Failed to write a batch of deployment log lines — dropping it', {
         deploymentId,
@@ -167,6 +196,17 @@ export class DeploymentLogBuffer {
       });
       batch.waiters.forEach((w) => w.reject(err));
     }
+  }
+
+  /** Reserves `n` consecutive sequences and returns the first. */
+  private async reserveSequences(deploymentId: string, n: number): Promise<number> {
+    const key = sequenceKey(deploymentId);
+    const end = await redis.incrby(key, n);
+    if (!this.expirySet.has(deploymentId)) {
+      await redis.expire(key, SEQUENCE_TTL_SECONDS);
+      this.expirySet.add(deploymentId);
+    }
+    return end - n + 1;
   }
 }
 

@@ -1,5 +1,8 @@
 import { prisma } from '../lib/prisma';
+import { announceDeploymentChange } from '../realtime/deployment-events';
 import type { Deployment, DeploymentStatus, Prisma } from '../generated/prisma/client';
+import { enqueueDispatch } from '../notifications/notification.queue';
+import { recordNotificationEvent } from '../notifications/outbox';
 
 /**
  * Race-free deployment status writes (#4).
@@ -76,6 +79,9 @@ export function timestampPatchFor(current: Deployment, toStatus: DeploymentStatu
 
 const MAX_CLAIM_ATTEMPTS = 3;
 
+/** Rows changed in a claim's open transaction, nested claims included; announced once it has committed. */
+const changedInTx = new WeakMap<Tx, Deployment[]>();
+
 /**
  * Moves `deploymentId` to `toStatus` if, and only if, it is currently in one
  * of `fromStatuses`. Returns the updated row, or null when the row is gone or
@@ -83,6 +89,13 @@ const MAX_CLAIM_ATTEMPTS = 3;
  *
  * Writes `data` in the same UPDATE as the status, so e.g. the URL and the
  * RUNNING status can never be observed apart.
+ *
+ * A finished build (live or failed) also records its notification event in the
+ * same transaction (notifications/outbox.ts). Winning the claim is what makes
+ * that one event per outcome.
+ *
+ * Open pages hear about every change from here (realtime/deployment-events.ts), so
+ * callers don't announce anything themselves.
  */
 export async function claimTransition(
   deploymentId: string,
@@ -91,6 +104,7 @@ export async function claimTransition(
   data: Prisma.DeploymentUpdateManyMutationInput = {},
   meta: ClaimMeta = {}
 ): Promise<Deployment | null> {
+  let eventId: string | null = null;
   const run = async (tx: Tx): Promise<Deployment | null> => {
     for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt++) {
       const current = await tx.deployment.findUnique({ where: { id: deploymentId } });
@@ -126,13 +140,25 @@ export async function claimTransition(
 
       const claimed = await tx.deployment.findUnique({ where: { id: deploymentId } });
       if (!claimed) return null;
+      changedInTx.get(tx)?.push(claimed);
       if (meta.onClaimed) await meta.onClaimed(tx, claimed, current.status);
+      eventId = await recordNotificationEvent(tx, claimed, current.status, toStatus);
       return claimed;
     }
     return null;
   };
 
-  return meta.tx ? run(meta.tx) : prisma.$transaction(run);
+  const changed: Deployment[] = [];
+  const announced = (tx: Tx) => {
+    changedInTx.set(tx, changed);
+    return run(tx);
+  };
+  const result = await (meta.tx ? run(meta.tx) : prisma.$transaction(announced));
+  changed.forEach(announceDeploymentChange);
+  // Only a nudge, and not awaited. If it is lost (or the caller's own
+  // transaction commits later than the job runs), the sweeper finds the row.
+  if (eventId) enqueueDispatch(eventId);
+  return result;
 }
 
 /**

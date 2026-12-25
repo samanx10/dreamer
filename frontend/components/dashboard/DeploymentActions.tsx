@@ -43,8 +43,8 @@ export function RollbackDescription({ deployment }: { deployment: Deployment }) 
   return (
     <>
       This rebuilds commit <span className="font-mono text-text">{shortHash(deployment.commitHash)}</span> from{" "}
-      <span className="font-mono text-text">{deployment.branch}</span> as a new deployment with fresh build logs. It
-      doesn&apos;t reuse this deployment&apos;s build output.
+      <span className="font-mono text-text">{deployment.branch}</span>{" "}
+      as a new deployment with fresh build logs. It doesn&apos;t reuse this deployment&apos;s build output.
     </>
   );
 }
@@ -62,9 +62,9 @@ export function StopDescription() {
   return <>It goes offline immediately and visitors see it stop responding. You can redeploy or roll back afterwards.</>;
 }
 
-/** Stopping a QUEUED deployment cancels it before it builds (same endpoint), so it reads "Cancel". */
+/** Stopping a QUEUED or LAUNCHING deployment cancels it before it builds (same endpoint), so it reads "Cancel". */
 export function isCancelable(deployment: Deployment): boolean {
-  return deployment.status === "QUEUED";
+  return deployment.status === "QUEUED" || deployment.status === "LAUNCHING";
 }
 
 export function CancelDescription() {

@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { app } from './app';
 import { env } from './lib/env';
-import { startRealtimeGateway } from './realtime';
+import { startRealtimeGateway, stopRealtimeGateway } from './realtime';
 import { startBuildWorker } from './workers/build.worker';
 import { logger } from './lib/logger';
 import {
@@ -12,6 +12,7 @@ import {
 import { startRetentionWorker } from './workers/retention.worker';
 import { flushMetrics } from './metrics';
 import { startWebhookWorker, shouldRunWebhookWorkerInApi } from './webhooks/webhook.worker';
+import { startNotificationWorker } from './notifications/notification.worker';
 
 // One http.Server shared by Express (REST) and Socket.IO (realtime log/status
 // push), so both are reachable through a single port.
@@ -37,6 +38,9 @@ if (!buildWorker) {
 // Consumes `github-webhook` jobs (push deliveries are answered 202 and
 // processed here). Own flag, default true. See webhooks/webhook.worker.ts.
 const webhookWorker = shouldRunWebhookWorkerInApi() ? startWebhookWorker() : null;
+
+// Sends deployment notifications (Slack, Discord, webhooks, the bell).
+const notificationWorker = env.RUN_NOTIFICATION_WORKER_IN_API ? startNotificationWorker() : null;
 
 // Deployment output retention (a BullMQ repeatable job, see
 // workers/retention.worker.ts) runs wherever the build worker runs: here, or
@@ -92,11 +96,16 @@ async function shutdown(signal: string) {
   // mid-call; worker.close() waits for the job currently processing first.
   // Buffered build log lines (deployments/log-buffer.ts) are written before exit.
   await flushAllDeploymentLogs().catch((err) => logger.error('Failed to flush buffered log lines on shutdown', { err }));
+  // server.close() waits for every connection, and a browser can hold one open
+  // without using it. Requests in flight get this long to finish.
+  setTimeout(() => server.closeAllConnections(), 5000).unref();
   await Promise.all([
     new Promise<void>((resolve) => server.close(() => resolve())),
+    stopRealtimeGateway().catch((err) => logger.error('Failed to close the socket server', { err })),
     buildWorker?.close(),
     webhookWorker?.close(),
     retentionWorker?.close(),
+    notificationWorker?.close(),
   ]);
   process.exit(0);
 }

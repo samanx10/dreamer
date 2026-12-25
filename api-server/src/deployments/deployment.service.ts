@@ -13,8 +13,9 @@ import { logger } from '../lib/logger';
 import { invalidateRouteCache } from '../lib/route-cache';
 import { isValidBranchName } from '../lib/git-refs';
 import { ensureConsumerRunning, ensureConsumerStopped } from '../realtime/consumer-lifecycle';
+import { announceDeploymentChange } from '../realtime/deployment-events';
 import { EVENT_FROM, claimTransition, type ClaimMeta, type Tx } from './deployment-state';
-import { deploymentLogBuffer, flushDeploymentLogs } from './log-buffer';
+import { deploymentLogBuffer, flushDeploymentLogs, type BufferedLogLine } from './log-buffer';
 import { deploymentOutputPrefix, isLegacyOutputPrefix, isPerDeploymentKey, legacyOutputPrefix } from './output-layout';
 import { BACKGROUND_SWITCH_LOCK, USER_SWITCH_LOCK, switchLockKey, withRedisLock } from './project-lock';
 import type {
@@ -315,6 +316,9 @@ async function createDeploymentInternal(
     return created;
   });
 
+  // However it was started (a push, another tab), the owner's open pages pick it up.
+  announceDeploymentChange(deployment);
+
   await audit(userId, 'deployment.create', meta, { resourceType: 'deployment', resourceId: deployment.id });
 
   // Starts log-relay.ts's Redis Stream consumer immediately (primary
@@ -469,9 +473,11 @@ export async function createDeployment(
   projectId: string,
   userId: string,
   input: CreateDeploymentInput,
-  meta: AuditMeta
+  meta: AuditMeta,
+  /** 'api' when an API token (the CLI, CI) asked for it. */
+  triggeredBy: 'manual' | 'api' = 'manual'
 ): Promise<PublicDeployment> {
-  return createDeploymentInternal(projectId, userId, { branch: input.branch, triggeredBy: 'manual' }, meta);
+  return createDeploymentInternal(projectId, userId, { branch: input.branch, triggeredBy }, meta);
 }
 
 /**
@@ -829,6 +835,18 @@ export async function stopDeployment(
 
 const MAX_STOP_PASSES = 5;
 
+// Starting a build container takes seconds, retries included; matches the dashboard's "Stuck" threshold.
+const ABANDONED_LAUNCH_MS = 15 * 60 * 1000;
+
+async function launchIsAbandoned(deployment: Deployment): Promise<boolean> {
+  const launch = await prisma.deploymentStateTransition.findFirst({
+    where: { deploymentId: deployment.id, toStatus: 'LAUNCHING' },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  return launch !== null && Date.now() - launch.createdAt.getTime() > ABANDONED_LAUNCH_MS;
+}
+
 /**
  * The body of stopDeployment, minus the ownership lookup — teardownDeletedProject
  * reuses it for an already soft-deleted project. Callers MUST have
@@ -887,6 +905,18 @@ async function stopOwnedDeployment(owned: Deployment, userId: string, meta: Audi
           }
           await reread();
         }
+        // Claimed long ago and still no build container: the worker died
+        // mid-launch, so nobody is left to finish the cancel. If it does come
+        // back with a container, it sees cancelRequested and removes it itself.
+        if (deployment.status === 'LAUNCHING' && (await launchIsAbandoned(deployment))) {
+          const cancelled = await claimTransition(deploymentId, ['LAUNCHING'], 'CANCELLED', {}, {
+            triggeredBy: 'user',
+            reason: 'Cancelled by user; the build never launched',
+          });
+          if (cancelled) return toPublicDeployment(cancelled);
+          await reread();
+        }
+        // No container yet: build.worker.ts finishes the cancel once it has one.
         return toPublicDeployment(deployment);
       }
 
@@ -1339,9 +1369,6 @@ export async function handleImageReady(
  * stored; log-relay doesn't wait for it and emits through the buffer's
  * emitter instead, in sequence order.
  */
-export function appendLogLine(
-  deploymentId: string,
-  line: { level: DeploymentLog['level']; message: string; source?: string }
-): Promise<PublicLogLine> {
+export function appendLogLine(deploymentId: string, line: BufferedLogLine): Promise<PublicLogLine> {
   return deploymentLogBuffer.push(deploymentId, line);
 }

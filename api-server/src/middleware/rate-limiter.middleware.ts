@@ -23,7 +23,7 @@ function createRateLimiter(
   max: number,
   extra: Partial<Pick<Options, 'keyGenerator' | 'skip'>> = {}
 ) {
-  return rateLimit({
+  const limiter = rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     max,
     standardHeaders: true, // sends RateLimit-* response headers
@@ -37,6 +37,9 @@ function createRateLimiter(
     passOnStoreError: true,
     ...extra,
   });
+  // Readable by the API reference generator (scripts/api-reference).
+  const per = extra.keyGenerator ? (prefix === 'api-token' ? 'token' : 'user') : 'IP address';
+  return Object.assign(limiter, { limit: { max, windowMinutes, per } });
 }
 
 // Tight limits on the most abuse-prone auth endpoints — blunt brute-force
@@ -72,3 +75,45 @@ export const refreshRateLimiter = createRateLimiter('refresh', 15, 90); // refre
 // env-variables.service.ts adds a second, per-user+project quota on top
 // (see assertRevealQuota there).
 export const revealEnvVariableRateLimiter = createRateLimiter('reveal-ip', 15, 60);
+
+// Notification channels, per account. "Send test" and "Redeliver" make this
+// server call a URL, so they get the tighter one; saving a
+// channel resolves its host name.
+export const notificationSendRateLimiter = createRateLimiter('notification-send', 10, 30, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+});
+export const notificationWriteRateLimiter = createRateLimiter('notification-write', 10, 60, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+});
+
+// Every read runs `docker logs`. The page polls 6 times a minute while it's
+// visible; this leaves room for searching and a second tab.
+export const runtimeLogsRateLimiter = createRateLimiter('runtime-logs', 1, 40, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+});
+
+// Each call creates a real repository in the operator's GitHub account.
+export const createRepositoryRateLimiter = createRateLimiter('create-repository', 60, 20, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+}); // 20 / hour / user
+
+// API tokens (api-tokens/). Per token: well above what `dreamer logs -f` needs.
+export const apiTokenRateLimiter = createRateLimiter('api-token', 1, 300, {
+  keyGenerator: (req) => `token:${req.apiToken!.id}`,
+});
+// Counts only requests with a bad token (see api-token.middleware.ts).
+export const apiTokenFailureRateLimiter = createRateLimiter('api-token-failed', 15, 60);
+// Builds are heavy, so a leaked token can't start them without end.
+export const apiTokenDeployRateLimiter = createRateLimiter('api-token-deploy', 60, 30, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+});
+export const createApiTokenRateLimiter = createRateLimiter('api-token-create', 60, 20, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+});
+
+// `dreamer login` in the browser (cli-login/).
+export const cliLoginStartRateLimiter = createRateLimiter('cli-login-start', 15, 20); // per IP
+export const cliLoginPollRateLimiter = createRateLimiter('cli-login-poll', 15, 600); // per IP: two full waits, polled every 3 s, plus room for an office
+export const cliLoginAnswerRateLimiter = createRateLimiter('cli-login-answer', 15, 30, {
+  keyGenerator: (req) => `user:${req.user!.id}`,
+});

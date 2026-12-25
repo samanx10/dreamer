@@ -1,11 +1,14 @@
 "use client";
 
-import { AlertCircle, AlertTriangle, ArrowDown, Bug, Check, Copy, Download, Search, Terminal, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AlertCircle, AlertTriangle, ArrowDown, Bug, Check, ChevronRight, Clock, Copy, Download, Search, Terminal, type LucideIcon } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Mascot } from "@/components/mascot/Mascot";
 import { useCopy } from "@/components/ui/CopyButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import type { LogLevel, LogLine } from "@/lib/dashboard-types";
+import { formatDuration, pluralize } from "@/lib/format";
+import { groupLogSteps, type LogStepId } from "@/lib/log-steps";
+import { useStoredChoice } from "@/lib/use-stored-choice";
 import { cn } from "@/lib/utils";
 
 /** How the stream is doing: shown in the toolbar instead of a permanent "Live". */
@@ -52,15 +55,16 @@ function Highlight({ text, pattern }: { text: string; pattern: RegExp | null }) 
   );
 }
 
-function ToolbarButton({ label, icon: Icon, onClick, children }: { label: string; icon: LucideIcon; onClick: () => void; children?: ReactNode }) {
+function ToolbarButton({ label, icon: Icon, onClick, pressed, children }: { label: string; icon: LucideIcon; onClick: () => void; pressed?: boolean; children?: ReactNode }) {
   return (
     <Tooltip content={label}>
       <button
         type="button"
         aria-label={label}
+        aria-pressed={pressed}
         onClick={onClick}
         className={cn(
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-control text-log-muted transition-colors duration-instant hover:bg-log-border hover:text-log-text",
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-control text-log-muted transition-colors duration-instant hover:bg-log-border hover:text-log-text aria-pressed:bg-log-border aria-pressed:text-log-text",
           logFocus,
         )}
       >
@@ -71,10 +75,33 @@ function ToolbarButton({ label, icon: Icon, onClick, children }: { label: string
   );
 }
 
+/** Memoized: a long log re-renders on every streamed line. */
+const LogRow = memo(function LogRow({ log, pattern, showTime }: { log: LogLine; pattern: RegExp | null; showTime: boolean }) {
+  const meta = LEVELS[log.level] ?? LEVELS.INFO;
+  const Icon = meta.icon;
+  return (
+    <div className={cn("flex items-start gap-3 px-3 hover:bg-log-surface", meta.row, meta.text)}>
+      {/* On a phone there is room for one of the two: the time replaces the line number. */}
+      <span className={cn("w-10 shrink-0 text-right text-log-muted tabular select-none", showTime && "max-sm:hidden")}>{log.sequence}</span>
+      {showTime && (
+        <span className="w-14 shrink-0 text-log-muted tabular select-none sm:w-16">{timeFormat.format(new Date(log.timestamp))}</span>
+      )}
+      <span className="flex h-4 w-3.5 shrink-0 items-center">
+        {Icon && <Icon width={14} height={14} strokeWidth={1.75} aria-label={log.level.toLowerCase()} />}
+      </span>
+      <span className="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap">
+        {log.source && <span className="mr-2 text-log-muted">[{log.source}]</span>}
+        <Highlight text={log.message} pattern={pattern} />
+      </span>
+    </div>
+  );
+});
+
 /**
  * Build output on the log-* tokens: a dark terminal in both themes. Search
  * highlights matches, level chips narrow to one level, and auto-scroll follows
- * new lines until you scroll up ("Jump to latest" brings it back).
+ * new lines until you scroll up ("Jump to latest" brings it back). Lines sit
+ * under the build step that printed them, and each step collapses.
  */
 export function LogPanel({
   logs,
@@ -90,6 +117,9 @@ export function LogPanel({
   const [level, setLevel] = useState<LogLevel | "ALL">("ALL");
   const [following, setFollowing] = useState(true);
   const [seenCount, setSeenCount] = useState(logs.length);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<LogStepId>>(new Set());
+  const [time, setTime] = useStoredChoice("dreamer:log-time", ["show", "hide"] as const, "show");
+  const showTime = time === "show";
   const containerRef = useRef<HTMLDivElement>(null);
   const { copied, copy } = useCopy();
 
@@ -106,6 +136,21 @@ export function LogPanel({
     const lower = needle.toLowerCase();
     return logs.filter((log) => (level === "ALL" || log.level === level) && (!lower || log.message.toLowerCase().includes(lower)));
   }, [logs, level, needle]);
+
+  const visibleIds = useMemo(() => new Set(visible.map((log) => log.id)), [visible]);
+  const steps = useMemo(() => groupLogSteps(logs), [logs]);
+  const narrowed = Boolean(needle) || level !== "ALL";
+
+  function toggleStep(id: LogStepId) {
+    // Folding changes the height; without this, following would jump to the end.
+    setFollowing(false);
+    setSeenCount(logs.length);
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
 
   const scrollToEnd = useCallback(() => {
     const el = containerRef.current;
@@ -190,9 +235,10 @@ export function LogPanel({
         {/* One connected group on the log palette (Cloudscape button group). */}
         <div
           role="group"
-          aria-label="Export logs"
+          aria-label="Log tools"
           className="flex shrink-0 items-stretch rounded-control border-2 border-log-border divide-x divide-log-border *:rounded-none"
         >
+          <ToolbarButton label="Timestamps" icon={Clock} pressed={showTime} onClick={() => setTime(showTime ? "hide" : "show")} />
           <ToolbarButton label={copied ? "Copied" : "Copy all lines"} icon={copied ? Check : Copy} onClick={() => void copy(logs.map(formatLine).join("\n"))} />
           <ToolbarButton label="Download as .txt" icon={Download} onClick={download} />
         </div>
@@ -248,23 +294,33 @@ export function LogPanel({
                 : "No lines match this search."}
             </p>
           ) : (
-            visible.map((log) => {
-              const meta = LEVELS[log.level] ?? LEVELS.INFO;
-              const Icon = meta.icon;
+            steps.map((step) => {
+              const lines = step.lines.filter((log) => visibleIds.has(log.id));
+              if (lines.length === 0) return null;
+              // A search or level filter always shows its matches, even in a collapsed step.
+              const open = narrowed || !collapsed.has(step.id);
               return (
-                <div key={log.id} className={cn("flex items-start gap-3 px-3 hover:bg-log-surface", meta.row, meta.text)}>
-                  <span className="w-10 shrink-0 text-right text-log-muted tabular select-none">{log.sequence}</span>
-                  <span className="hidden w-16 shrink-0 text-log-muted tabular select-none sm:block">
-                    {timeFormat.format(new Date(log.timestamp))}
-                  </span>
-                  <span className="flex h-4 w-3.5 shrink-0 items-center">
-                    {Icon && <Icon width={14} height={14} strokeWidth={1.75} aria-label={log.level.toLowerCase()} />}
-                  </span>
-                  <span className="min-w-0 flex-1 break-all whitespace-pre-wrap">
-                    {log.source && <span className="mr-2 text-log-muted">[{log.source}]</span>}
-                    <Highlight text={log.message} pattern={pattern} />
-                  </span>
-                </div>
+                <section key={step.id} aria-label={`${step.label} step`}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    disabled={narrowed}
+                    onClick={() => toggleStep(step.id)}
+                    className={cn(
+                      "sticky -top-2 z-10 flex h-7 w-full items-center gap-2 bg-log-surface px-3 text-left text-log-text enabled:hover:bg-log-border",
+                      logFocus,
+                      "focus-visible:-outline-offset-2",
+                    )}
+                  >
+                    <ChevronRight width={14} height={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-log-muted", open && "rotate-90")} />
+                    <span>{step.label}</span>
+                    {step.hasError && <AlertCircle width={14} height={14} strokeWidth={1.75} aria-label="has errors" className="shrink-0 text-log-error" />}
+                    <span className="ml-auto text-log-muted tabular">
+                      {pluralize(lines.length, "line")} · {formatDuration(step.durationMs)}
+                    </span>
+                  </button>
+                  {open && lines.map((log) => <LogRow key={log.id} log={log} pattern={pattern} showTime={showTime} />)}
+                </section>
               );
             })
           )}

@@ -156,6 +156,42 @@ export async function createProject(
   return toPublicProject(project);
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+const TRAFFIC_HOURS = 24;
+
+async function loadActiveUrls(deploymentIds: string[]): Promise<Map<string, string | null>> {
+  if (deploymentIds.length === 0) return new Map();
+  const rows = await prisma.deployment.findMany({
+    where: { id: { in: deploymentIds } },
+    select: { id: true, url: true },
+  });
+  return new Map(rows.map((row) => [row.id, row.url]));
+}
+
+/** Hourly request counts per project for the list's sparkline. Decoration: a failure returns null, never breaks the list. */
+async function loadHourlyRequests(projectIds: string[]): Promise<Map<string, number[]> | null> {
+  if (projectIds.length === 0) return new Map();
+  const start = (Math.floor(Date.now() / HOUR_MS) - (TRAFFIC_HOURS - 1)) * HOUR_MS;
+  try {
+    const rows = await prisma.projectMetricInterval.findMany({
+      where: { projectId: { in: projectIds }, intervalStart: { gte: new Date(start) } },
+      select: { projectId: true, intervalStart: true, requestCount: true },
+    });
+    const byProject = new Map<string, number[]>();
+    for (const row of rows) {
+      const hour = Math.floor((row.intervalStart.getTime() - start) / HOUR_MS);
+      if (hour < 0 || hour >= TRAFFIC_HOURS) continue;
+      const hours = byProject.get(row.projectId) ?? new Array<number>(TRAFFIC_HOURS).fill(0);
+      hours[hour] += row.requestCount;
+      byProject.set(row.projectId, hours);
+    }
+    return byProject;
+  } catch (err) {
+    logger.error('Failed to load project list traffic', { err });
+    return null;
+  }
+}
+
 /**
  * Dashboard home query: one round trip for every project plus just enough
  * of its most recent deployment for a status badge — no N+1 per card.
@@ -176,12 +212,18 @@ export async function listProjectsForUser(userId: string): Promise<ProjectWithLa
           url: true,
           branch: true,
           commitMessage: true,
+          commitAuthor: true,
           createdAt: true,
         },
       },
       _count: { select: { deployments: true } },
     },
   });
+
+  const [activeUrls, traffic] = await Promise.all([
+    loadActiveUrls(projects.flatMap((p) => p.activeDeploymentId ?? [])),
+    loadHourlyRequests(projects.map((p) => p.id)),
+  ]);
 
   return projects.map((project) => {
     const latest = project.deployments[0];
@@ -193,6 +235,7 @@ export async function listProjectsForUser(userId: string): Promise<ProjectWithLa
           url: latest.url,
           branch: latest.branch,
           commitMessage: latest.commitMessage,
+          commitAuthor: latest.commitAuthor,
           createdAt: latest.createdAt,
         }
       : null;
@@ -201,6 +244,8 @@ export async function listProjectsForUser(userId: string): Promise<ProjectWithLa
       ...toPublicProject(project),
       deploymentCount: project._count.deployments,
       latestDeployment,
+      productionUrl: (project.activeDeploymentId && activeUrls.get(project.activeDeploymentId)) || null,
+      requests24h: traffic && (traffic.get(project.id) ?? new Array<number>(TRAFFIC_HOURS).fill(0)),
     };
   });
 }

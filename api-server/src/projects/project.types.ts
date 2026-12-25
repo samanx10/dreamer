@@ -98,10 +98,15 @@ export interface LatestDeploymentSummary {
   url: string | null;
   branch: string;
   commitMessage: string | null;
+  commitAuthor: string | null;
   createdAt: Date;
 }
 
 export interface ProjectWithLatestDeployment extends PublicProject {
   deploymentCount: number;
   latestDeployment: LatestDeploymentSummary | null;
+  /** URL of the deployment serving traffic, which may be older than latestDeployment. */
+  productionUrl: string | null;
+  /** Requests per hour, oldest first, 24 entries. null when metrics couldn't be read. */
+  requests24h: number[] | null;
 }

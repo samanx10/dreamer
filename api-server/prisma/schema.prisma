@@ -112,6 +112,8 @@ model User {
   sessions             UserSession[]
   auditLogs            AuditLog[]
   deploymentsTriggered Deployment[]   // inverse side of Deployment.deployedBy
+  apiTokens            ApiToken[]
+  notifications        Notification[] // the bell in the top bar
 
   @@index([email])
 }
@@ -141,6 +143,26 @@ model UserSession {
 
 // PROJECTS
 // A project = one GitHub repo + all its deployments
+
+/// Personal access token for the CLI and the public API (src/api-tokens/).
+model ApiToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name       String    @db.VarChar(100)
+  tokenHash  String    @unique @db.VarChar(80)   // "sha256:<hex>" of the whole token; the token itself is never stored
+  hint       String    @db.VarChar(16)           // first characters, shown in the token list
+  scopes     String[]                            // see API_SCOPES; an empty list can do nothing
+  source     String    @default("dashboard") @db.VarChar(20)   // "dashboard" | "cli" (created by `dreamer login`)
+
+  expiresAt  DateTime? @db.Timestamptz           // null = never
+  lastUsedAt DateTime? @db.Timestamptz           // written at most every 5 minutes
+  revokedAt  DateTime? @db.Timestamptz
+  createdAt  DateTime  @default(now()) @db.Timestamptz
+
+  @@index([userId, createdAt(sort: Desc)])
+}
 
 model Project {
   id               String    @id @default(uuid()) @db.Uuid
@@ -207,6 +229,9 @@ model Project {
   customDomains    CustomDomain[]
   webhookDeliveries WebhookDelivery[]
   metricIntervals  ProjectMetricInterval[]
+  notificationChannels NotificationChannel[]
+  notificationEvents   NotificationEvent[]
+  pathMetrics      ProjectPathMetric[]
 
   @@index([userId, deletedAt])      // "my projects" query — filters out deleted
   @@index([slug])
@@ -305,6 +330,7 @@ model Deployment {
   // Relations
   logs             DeploymentLog[]
   stateTransitions DeploymentStateTransition[]
+  notificationEvents NotificationEvent[]
   envSnapshot      DeploymentEnvSnapshot[]
 
   @@index([projectId, createdAt(sort: Desc)])   // "deployments for this project" query
@@ -355,9 +381,11 @@ model DeploymentLog {
   ts_message   Unsupported("tsvector")?
   sequence       Int        // monotonically increasing within a deployment (for ordered SSE replay)
   source         String?    @db.VarChar(50)   // "build" | "npm" | "s3" | "platform" | "container"
+  lineId         String?    @db.VarChar(64)   // set by build-engine; null on older rows and older build images
   
   timestamp      DateTime   @default(now()) @db.Timestamptz
 
+  @@unique([deploymentId, lineId])      // one copy per line, however many API processes store it (nulls never conflict)
   @@index([deploymentId, sequence])     // log stream query: ORDER BY sequence
   @@index([deploymentId, timestamp])    // time-range queries
   // Full-text GIN index on ts_message (idx_deployment_log_fts) is created in the raw
@@ -506,9 +534,9 @@ model ProjectMetricInterval {
   status4xx      Int      @default(0)
   status5xx      Int      @default(0)
 
-  // Bandwidth + latency. bytesTransferred is response Content-Length summed
-  // (0 when a proxied response has no Content-Length header, e.g. chunked
-  // responses — undercounts in that case, never overcounts).
+  // Bandwidth + latency. bytesTransferred is the response body bytes that
+  // went through the proxy (rows written before latencyHistogram existed
+  // summed Content-Length instead, so chunked responses count as 0 there).
   // responseTimeSumMs + requestCount is what avgResponseTimeMs is derived
   // FROM in metrics.service.ts (sum/count) — not stored as an average
   // directly, because averages don't merge correctly across multiple
@@ -517,10 +545,33 @@ model ProjectMetricInterval {
   responseTimeSumMs   BigInt @default(0)
   responseTimeMaxMs   Int    @default(0)
 
+  // Requests per latency bucket, by position; bounds in
+  // src/metrics/latency-histogram.ts. Unlike percentiles, histograms can be
+  // added up across intervals. Empty = not measured (an older proxy).
+  latencyHistogram    Int[]  @default([])
+
   updatedAt      DateTime @updatedAt @db.Timestamptz
 
   @@unique([projectId, intervalStart])   // one row per project per interval — flush upserts into it
   @@index([projectId, intervalStart(sort: Desc)])   // "last N days for this project" query
+}
+
+// Requests per normalised path ("/blog/:id") and 5-minute interval, for the
+// metrics page's top paths. At most MAX_PATHS_PER_INTERVAL rows plus
+// "(other)" per project and interval; deleted after PATH_RETENTION_DAYS
+// (src/metrics/metrics-aggregator.ts writes and deletes them).
+model ProjectPathMetric {
+  projectId      String   @db.Uuid
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  intervalStart  DateTime @db.Timestamptz
+  path           String   @db.VarChar(160)
+
+  requestCount   Int      @default(0)
+  status4xx      Int      @default(0)
+  status5xx      Int      @default(0)
+
+  @@id([projectId, intervalStart, path])
+  @@index([intervalStart])   // retention cleanup
 }
 
 
@@ -547,4 +598,130 @@ model AuditLog {
   @@index([userId, createdAt(sort: Desc)])
   @@index([resourceType, resourceId])
   @@index([createdAt])  // for retention cleanup job
+}
+
+// ─── Notifications (#14) ─────────────────────────────────────────────────────
+
+enum NotificationEventType {
+  DEPLOYMENT_SUCCEEDED
+  DEPLOYMENT_FAILED
+  TEST // "Send test" on a channel: one delivery, no bell entry
+}
+
+enum NotificationChannelType {
+  SLACK
+  DISCORD
+  WEBHOOK
+}
+
+enum NotificationDeliveryStatus {
+  PENDING // waiting for its next attempt (nextAttemptAt)
+  SENDING // claimed by one worker until lockedUntil
+  DELIVERED
+  FAILED // gave up; "Redeliver" puts it back to PENDING
+}
+
+/// Where a project's notifications go.
+model NotificationChannel {
+  id        String  @id @default(uuid()) @db.Uuid
+  projectId String  @db.Uuid
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  type            NotificationChannelType
+  name            String                  @db.VarChar(80)
+  targetEncrypted String? // AES-256-GCM (lib/crypto.ts). The URL is itself a credential for Slack and Discord.
+  targetHint      String?                 @db.VarChar(255) // what responses show instead: host + last 4 characters
+  secretEncrypted String? // WEBHOOK only: signing secret, shown once on create and on rotate
+
+  enabled         Boolean @default(true)
+  notifyOnSuccess Boolean @default(true)
+  notifyOnFailure Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  deliveries NotificationDelivery[]
+
+  @@index([projectId, createdAt])
+}
+
+/// Transactional outbox. The row is written inside the transaction that changes
+/// the deployment's status (deployment-state.ts), so an event exists exactly
+/// when the change does. notifications/dispatch.ts fans it out once.
+model NotificationEvent {
+  id           String      @id @default(uuid()) @db.Uuid
+  projectId    String      @db.Uuid
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deploymentId String?     @db.Uuid // null for TEST
+  deployment   Deployment? @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+
+  type         NotificationEventType
+  payload      Json? // snapshot built at dispatch, so a redelivery sends the same content
+  dispatchedAt DateTime?             @db.Timestamptz
+  createdAt    DateTime              @default(now()) @db.Timestamptz
+
+  deliveries    NotificationDelivery[]
+  notifications Notification[]
+
+  @@unique([deploymentId, type]) // one success and one failure per deployment, ever (NULLs are distinct)
+  @@index([dispatchedAt, createdAt]) // sweeper: undispatched, oldest first
+  @@index([createdAt]) // pruning
+  @@index([projectId])
+}
+
+/// One event going to one channel. Its id is the X-Dreamer-Delivery header and
+/// stays the same across retries and redeliveries.
+model NotificationDelivery {
+  id        String              @id @default(uuid()) @db.Uuid
+  eventId   String              @db.Uuid
+  event     NotificationEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  channelId String              @db.Uuid
+  channel   NotificationChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  status        NotificationDeliveryStatus @default(PENDING)
+  attemptCount  Int                        @default(0) // every attempt ever made
+  roundAttempts Int                        @default(0) // attempts since the last (re)delivery request; the retry budget counts these
+  nextAttemptAt DateTime?                  @db.Timestamptz
+  lockedUntil   DateTime?                  @db.Timestamptz
+  deliveredAt   DateTime?                  @db.Timestamptz
+  createdAt     DateTime                   @default(now()) @db.Timestamptz
+  updatedAt     DateTime                   @updatedAt @db.Timestamptz
+
+  attempts NotificationDeliveryAttempt[]
+
+  @@unique([eventId, channelId])
+  @@index([channelId, createdAt(sort: Desc)])
+  @@index([status, nextAttemptAt])
+}
+
+model NotificationDeliveryAttempt {
+  id         String               @id @default(uuid()) @db.Uuid
+  deliveryId String               @db.Uuid
+  delivery   NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  number         Int
+  ok             Boolean
+  responseStatus Int?
+  responseBody   String?  @db.VarChar(1000)
+  error          String?  @db.VarChar(500)
+  durationMs     Int
+  createdAt      DateTime @default(now()) @db.Timestamptz
+
+  @@unique([deliveryId, number])
+}
+
+/// The bell. One row per event and user, whatever channels the project has.
+model Notification {
+  id      String            @id @default(uuid()) @db.Uuid
+  userId  String            @db.Uuid
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId String            @db.Uuid
+  event   NotificationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  readAt    DateTime? @db.Timestamptz
+  createdAt DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([eventId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
 }

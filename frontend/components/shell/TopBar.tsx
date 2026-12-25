@@ -7,6 +7,7 @@ import { focusRing } from "@/components/ui/styles";
 import { useModKey } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import { AppBreadcrumbs } from "./AppBreadcrumbs";
+import { NotificationBell } from "./NotificationBell";
 import { useShell } from "./shell-context";
 
 function SearchButton() {
@@ -40,6 +41,7 @@ export function TopBar() {
       <AppBreadcrumbs className="flex-1" />
       <div ref={setActionsSlot} className="flex items-center gap-2 empty:hidden" />
       <SearchButton />
+      <NotificationBell />
     </header>
   );
 }

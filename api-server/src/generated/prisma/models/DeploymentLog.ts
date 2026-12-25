@@ -43,6 +43,7 @@ export type DeploymentLogMinAggregateOutputType = {
   message: string | null
   sequence: number | null
   source: string | null
+  lineId: string | null
   timestamp: Date | null
 }
 
@@ -53,6 +54,7 @@ export type DeploymentLogMaxAggregateOutputType = {
   message: string | null
   sequence: number | null
   source: string | null
+  lineId: string | null
   timestamp: Date | null
 }
 
@@ -63,6 +65,7 @@ export type DeploymentLogCountAggregateOutputType = {
   message: number
   sequence: number
   source: number
+  lineId: number
   timestamp: number
   _all: number
 }
@@ -85,6 +88,7 @@ export type DeploymentLogMinAggregateInputType = {
   message?: true
   sequence?: true
   source?: true
+  lineId?: true
   timestamp?: true
 }
 
@@ -95,6 +99,7 @@ export type DeploymentLogMaxAggregateInputType = {
   message?: true
   sequence?: true
   source?: true
+  lineId?: true
   timestamp?: true
 }
 
@@ -105,6 +110,7 @@ export type DeploymentLogCountAggregateInputType = {
   message?: true
   sequence?: true
   source?: true
+  lineId?: true
   timestamp?: true
   _all?: true
 }
@@ -202,6 +208,7 @@ export type DeploymentLogGroupByOutputType = {
   message: string
   sequence: number
   source: string | null
+  lineId: string | null
   timestamp: Date
   _count: DeploymentLogCountAggregateOutputType | null
   _avg: DeploymentLogAvgAggregateOutputType | null
@@ -235,6 +242,7 @@ export type DeploymentLogWhereInput = {
   message?: Prisma.StringFilter<"DeploymentLog"> | string
   sequence?: Prisma.IntFilter<"DeploymentLog"> | number
   source?: Prisma.StringNullableFilter<"DeploymentLog"> | string | null
+  lineId?: Prisma.StringNullableFilter<"DeploymentLog"> | string | null
   timestamp?: Prisma.DateTimeFilter<"DeploymentLog"> | Date | string
   deployment?: Prisma.XOR<Prisma.DeploymentScalarRelationFilter, Prisma.DeploymentWhereInput>
 }
@@ -246,12 +254,14 @@ export type DeploymentLogOrderByWithRelationInput = {
   message?: Prisma.SortOrder
   sequence?: Prisma.SortOrder
   source?: Prisma.SortOrderInput | Prisma.SortOrder
+  lineId?: Prisma.SortOrderInput | Prisma.SortOrder
   timestamp?: Prisma.SortOrder
   deployment?: Prisma.DeploymentOrderByWithRelationInput
 }
 
 export type DeploymentLogWhereUniqueInput = Prisma.AtLeast<{
   id?: bigint | number
+  deploymentId_lineId?: Prisma.DeploymentLogDeploymentIdLineIdCompoundUniqueInput
   AND?: Prisma.DeploymentLogWhereInput | Prisma.DeploymentLogWhereInput[]
   OR?: Prisma.DeploymentLogWhereInput[]
   NOT?: Prisma.DeploymentLogWhereInput | Prisma.DeploymentLogWhereInput[]
@@ -260,9 +270,10 @@ export type DeploymentLogWhereUniqueInput = Prisma.AtLeast<{
   message?: Prisma.StringFilter<"DeploymentLog"> | string
   sequence?: Prisma.IntFilter<"DeploymentLog"> | number
   source?: Prisma.StringNullableFilter<"DeploymentLog"> | string | null
+  lineId?: Prisma.StringNullableFilter<"DeploymentLog"> | string | null
   timestamp?: Prisma.DateTimeFilter<"DeploymentLog"> | Date | string
   deployment?: Prisma.XOR<Prisma.DeploymentScalarRelationFilter, Prisma.DeploymentWhereInput>
-}, "id">
+}, "id" | "deploymentId_lineId">
 
 export type DeploymentLogOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -271,6 +282,7 @@ export type DeploymentLogOrderByWithAggregationInput = {
   message?: Prisma.SortOrder
   sequence?: Prisma.SortOrder
   source?: Prisma.SortOrderInput | Prisma.SortOrder
+  lineId?: Prisma.SortOrderInput | Prisma.SortOrder
   timestamp?: Prisma.SortOrder
   _count?: Prisma.DeploymentLogCountOrderByAggregateInput
   _avg?: Prisma.DeploymentLogAvgOrderByAggregateInput
@@ -289,6 +301,7 @@ export type DeploymentLogScalarWhereWithAggregatesInput = {
   message?: Prisma.StringWithAggregatesFilter<"DeploymentLog"> | string
   sequence?: Prisma.IntWithAggregatesFilter<"DeploymentLog"> | number
   source?: Prisma.StringNullableWithAggregatesFilter<"DeploymentLog"> | string | null
+  lineId?: Prisma.StringNullableWithAggregatesFilter<"DeploymentLog"> | string | null
   timestamp?: Prisma.DateTimeWithAggregatesFilter<"DeploymentLog"> | Date | string
 }
 
@@ -298,6 +311,7 @@ export type DeploymentLogCreateInput = {
   message: string
   sequence: number
   source?: string | null
+  lineId?: string | null
   timestamp?: Date | string
   deployment: Prisma.DeploymentCreateNestedOneWithoutLogsInput
 }
@@ -309,6 +323,7 @@ export type DeploymentLogUncheckedCreateInput = {
   message: string
   sequence: number
   source?: string | null
+  lineId?: string | null
   timestamp?: Date | string
 }
 
@@ -318,6 +333,7 @@ export type DeploymentLogUpdateInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   deployment?: Prisma.DeploymentUpdateOneRequiredWithoutLogsNestedInput
 }
@@ -329,6 +345,7 @@ export type DeploymentLogUncheckedUpdateInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -339,6 +356,7 @@ export type DeploymentLogCreateManyInput = {
   message: string
   sequence: number
   source?: string | null
+  lineId?: string | null
   timestamp?: Date | string
 }
 
@@ -348,6 +366,7 @@ export type DeploymentLogUpdateManyMutationInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -358,6 +377,7 @@ export type DeploymentLogUncheckedUpdateManyInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -371,6 +391,11 @@ export type DeploymentLogOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
 }
 
+export type DeploymentLogDeploymentIdLineIdCompoundUniqueInput = {
+  deploymentId: string
+  lineId: string
+}
+
 export type DeploymentLogCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   deploymentId?: Prisma.SortOrder
@@ -378,6 +403,7 @@ export type DeploymentLogCountOrderByAggregateInput = {
   message?: Prisma.SortOrder
   sequence?: Prisma.SortOrder
   source?: Prisma.SortOrder
+  lineId?: Prisma.SortOrder
   timestamp?: Prisma.SortOrder
 }
 
@@ -393,6 +419,7 @@ export type DeploymentLogMaxOrderByAggregateInput = {
   message?: Prisma.SortOrder
   sequence?: Prisma.SortOrder
   source?: Prisma.SortOrder
+  lineId?: Prisma.SortOrder
   timestamp?: Prisma.SortOrder
 }
 
@@ -403,6 +430,7 @@ export type DeploymentLogMinOrderByAggregateInput = {
   message?: Prisma.SortOrder
   sequence?: Prisma.SortOrder
   source?: Prisma.SortOrder
+  lineId?: Prisma.SortOrder
   timestamp?: Prisma.SortOrder
 }
 
@@ -463,6 +491,7 @@ export type DeploymentLogCreateWithoutDeploymentInput = {
   message: string
   sequence: number
   source?: string | null
+  lineId?: string | null
   timestamp?: Date | string
 }
 
@@ -472,6 +501,7 @@ export type DeploymentLogUncheckedCreateWithoutDeploymentInput = {
   message: string
   sequence: number
   source?: string | null
+  lineId?: string | null
   timestamp?: Date | string
 }
 
@@ -511,6 +541,7 @@ export type DeploymentLogScalarWhereInput = {
   message?: Prisma.StringFilter<"DeploymentLog"> | string
   sequence?: Prisma.IntFilter<"DeploymentLog"> | number
   source?: Prisma.StringNullableFilter<"DeploymentLog"> | string | null
+  lineId?: Prisma.StringNullableFilter<"DeploymentLog"> | string | null
   timestamp?: Prisma.DateTimeFilter<"DeploymentLog"> | Date | string
 }
 
@@ -520,6 +551,7 @@ export type DeploymentLogCreateManyDeploymentInput = {
   message: string
   sequence: number
   source?: string | null
+  lineId?: string | null
   timestamp?: Date | string
 }
 
@@ -529,6 +561,7 @@ export type DeploymentLogUpdateWithoutDeploymentInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -538,6 +571,7 @@ export type DeploymentLogUncheckedUpdateWithoutDeploymentInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -547,6 +581,7 @@ export type DeploymentLogUncheckedUpdateManyWithoutDeploymentInput = {
   message?: Prisma.StringFieldUpdateOperationsInput | string
   sequence?: Prisma.IntFieldUpdateOperationsInput | number
   source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   timestamp?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -559,6 +594,7 @@ export type DeploymentLogSelect<ExtArgs extends runtime.Types.Extensions.Interna
   message?: boolean
   sequence?: boolean
   source?: boolean
+  lineId?: boolean
   timestamp?: boolean
   deployment?: boolean | Prisma.DeploymentDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["deploymentLog"]>
@@ -570,6 +606,7 @@ export type DeploymentLogSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   message?: boolean
   sequence?: boolean
   source?: boolean
+  lineId?: boolean
   timestamp?: boolean
   deployment?: boolean | Prisma.DeploymentDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["deploymentLog"]>
@@ -581,6 +618,7 @@ export type DeploymentLogSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   message?: boolean
   sequence?: boolean
   source?: boolean
+  lineId?: boolean
   timestamp?: boolean
   deployment?: boolean | Prisma.DeploymentDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["deploymentLog"]>
@@ -592,10 +630,11 @@ export type DeploymentLogSelectScalar = {
   message?: boolean
   sequence?: boolean
   source?: boolean
+  lineId?: boolean
   timestamp?: boolean
 }
 
-export type DeploymentLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "deploymentId" | "level" | "message" | "sequence" | "source" | "timestamp", ExtArgs["result"]["deploymentLog"]>
+export type DeploymentLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "deploymentId" | "level" | "message" | "sequence" | "source" | "lineId" | "timestamp", ExtArgs["result"]["deploymentLog"]>
 export type DeploymentLogInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   deployment?: boolean | Prisma.DeploymentDefaultArgs<ExtArgs>
 }
@@ -618,6 +657,7 @@ export type $DeploymentLogPayload<ExtArgs extends runtime.Types.Extensions.Inter
     message: string
     sequence: number
     source: string | null
+    lineId: string | null
     timestamp: Date
   }, ExtArgs["result"]["deploymentLog"]>
   composites: {}
@@ -1049,6 +1089,7 @@ export interface DeploymentLogFieldRefs {
   readonly message: Prisma.FieldRef<"DeploymentLog", 'String'>
   readonly sequence: Prisma.FieldRef<"DeploymentLog", 'Int'>
   readonly source: Prisma.FieldRef<"DeploymentLog", 'String'>
+  readonly lineId: Prisma.FieldRef<"DeploymentLog", 'String'>
   readonly timestamp: Prisma.FieldRef<"DeploymentLog", 'DateTime'>
 }
     

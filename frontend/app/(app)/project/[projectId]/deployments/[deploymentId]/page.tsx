@@ -7,8 +7,10 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { BuildSummary, Fact } from "@/components/dashboard/BuildSummaryCard";
 import { DeploymentActions } from "@/components/dashboard/DeploymentActions";
 import { ENVIRONMENT_LABELS, elapsedBuildMs, firstLine, shortHash, stripProtocol, triggerLabel } from "@/components/dashboard/deployment-display";
+import { FailureCallout } from "@/components/dashboard/FailureCallout";
 import { LogPanel, type LogStreamState } from "@/components/dashboard/LogPanel";
 import { StateTimeline } from "@/components/dashboard/StateTimeline";
+import { StuckCallout } from "@/components/dashboard/StuckCallout";
 import { useNow } from "@/components/dashboard/use-now";
 import { useCrumbLabel } from "@/components/shell/shell-context";
 import { Badge } from "@/components/ui/Badge";
@@ -22,10 +24,12 @@ import { focusRing } from "@/components/ui/styles";
 import { getDeployment, getDeploymentLogs } from "@/lib/dashboard-api";
 import { TERMINAL_STATUSES } from "@/lib/dashboard-types";
 import type { Deployment, DeploymentDetail, DeploymentStatus, LogLine } from "@/lib/dashboard-types";
-import { isDeploymentInProgress } from "@/lib/deployment-status";
+import { isDeploymentInProgress, stuckQueuedForMs } from "@/lib/deployment-status";
+import { mergeLogs } from "@/lib/log-lines";
 import { useProject } from "@/lib/project-context";
 import { notifyProjectsChanged } from "@/lib/projects-events";
 import { useDeploymentSocket } from "@/lib/use-deployment-socket";
+import { useUserEvents } from "@/lib/user-events";
 import { cn } from "@/lib/utils";
 
 export default function DeploymentDetailPage() {
@@ -34,13 +38,6 @@ export default function DeploymentDetailPage() {
       <DeploymentDetailContent />
     </Suspense>
   );
-}
-
-function mergeLogs(prev: LogLine[], incoming: LogLine[]): LogLine[] {
-  const seen = new Set(prev.map((l) => l.sequence));
-  const fresh = incoming.filter((l) => !seen.has(l.sequence));
-  if (fresh.length === 0) return prev;
-  return [...prev, ...fresh].sort((a, b) => a.sequence - b.sequence);
 }
 
 function DeploymentDetailContent() {
@@ -73,7 +70,7 @@ function DeploymentDetailContent() {
       .then(([detail, lines]) => {
         if (cancelled) return;
         setDeployment(detail);
-        setLogs(lines);
+        setLogs(mergeLogs([], lines));
         setWatch(!TERMINAL_STATUSES.includes(detail.status));
       })
       .catch((err) => {
@@ -124,15 +121,52 @@ function DeploymentDetailContent() {
     },
     [deploymentId, refreshProject],
   );
+  // Also when it was already finished on load and has no log socket: a promote
+  // in another tab, or a newer deployment replacing it.
+  useUserEvents((event) => {
+    if (event.type === "resync") void load().catch(() => undefined);
+    else if (event.deploymentId === deploymentId) handleStatus(event.status, event.url);
+  });
   useEffect(() => () => {
     if (refreshTimer.current) clearTimeout(refreshTimer.current);
   }, []);
+
+  // Lines and statuses sent between the first load (or a dropped connection) and joining the room.
+  const lastSequence = useRef(0);
+  useEffect(() => {
+    lastSequence.current = logs[logs.length - 1]?.sequence ?? 0;
+  }, [logs]);
+  const catchUp = useCallback(() => {
+    getDeploymentLogs(deploymentId, lastSequence.current)
+      .then((lines) => setLogs((prev) => mergeLogs(prev, lines)))
+      .catch(() => {
+        // The live lines still arrive; a reload shows the rest.
+      });
+    getDeployment(deploymentId)
+      .then((detail) => {
+        setDeployment(detail);
+        if (TERMINAL_STATUSES.includes(detail.status)) refreshProject().catch(() => undefined);
+      })
+      .catch(() => undefined);
+  }, [deploymentId, refreshProject]);
 
   const { connected } = useDeploymentSocket(deploymentId, {
     enabled: watch === true,
     onLog: handleLog,
     onStatus: handleStatus,
+    onSubscribed: catchUp,
   });
+
+  /** After Stop, Cancel, Promote or an instant rollback: show the result now, then refetch for the new timeline step. */
+  const applyUpdate = useCallback(
+    (updated: Deployment) => {
+      setDeployment((prev) => (prev ? { ...prev, ...updated } : prev));
+      getDeployment(deploymentId)
+        .then(setDeployment)
+        .catch(() => undefined);
+    },
+    [deploymentId],
+  );
 
   const inProgress = deployment ? isDeploymentInProgress(deployment.status) : false;
   const now = useNow(inProgress);
@@ -142,7 +176,8 @@ function DeploymentDetailContent() {
   }
   if (!deployment) return <DetailSkeleton />;
 
-  const stream: LogStreamState = !inProgress ? "ended" : connected ? "live" : "connecting";
+  const stuckFor = stuckQueuedForMs(deployment.status, deployment.queuedAt, now);
+  const stream: LogStreamState = !inProgress || stuckFor !== null ? "ended" : connected ? "live" : "connecting";
   const isCurrent = deployment.id === project.activeDeploymentId;
   const failed = deployment.status === "FAILED" || deployment.status === "ERROR";
   const autoDeploys = project.autoDeployEnabled && project.autoDeployReady;
@@ -193,6 +228,12 @@ function DeploymentDetailContent() {
               </span>
               <span>{triggerLabel(deployment.triggeredBy)}</span>
               {deployment.outputDeletedAt && <span>Output removed, rollback rebuilds it</span>}
+              <CopyButton
+                variant="inline"
+                text="Copy link"
+                value={`${window.location.origin}/project/${projectId}/deployments/${deployment.id}`}
+                className="-ml-1.5"
+              />
             </>
           }
           actions={
@@ -200,28 +241,13 @@ function DeploymentDetailContent() {
               deployment={deployment}
               projectId={projectId}
               isCurrent={isCurrent}
-              onStopped={(updated) => setDeployment((prev) => (prev ? { ...prev, ...updated } : prev))}
+              onStopped={applyUpdate}
             />
           }
         />
 
-        {failed && (deployment.errorMessage || deployment.errorCode) && (
-          <Callout tone="danger" title={deployment.status === "ERROR" ? "Deployment errored" : "Build failed"}>
-            <div className="flex flex-col gap-2">
-              {deployment.errorMessage && <p className="whitespace-pre-wrap text-text">{deployment.errorMessage}</p>}
-              {(deployment.errorCode || deployment.errorStep) && (
-                <p className="flex flex-wrap items-center gap-2">
-                  {deployment.errorCode && <Badge tone="danger" mono>{deployment.errorCode}</Badge>}
-                  {deployment.errorStep && (
-                    <Badge mono outline>
-                      step: {deployment.errorStep}
-                    </Badge>
-                  )}
-                </p>
-              )}
-            </div>
-          </Callout>
-        )}
+        {stuckFor !== null && <StuckCallout deployment={deployment} waitedMs={stuckFor} onCanceled={applyUpdate} />}
+        {failed && <FailureCallout deployment={deployment} logs={logs} />}
 
         <MetaGrid deployment={deployment} />
       </div>
@@ -269,7 +295,9 @@ function MetaGrid({ deployment }: { deployment: Deployment }) {
             <CopyButton value={deployment.url} label="Copy URL" />
           </span>
         ) : (
-          <span className="text-text-subtle">Assigned when the deployment goes live</span>
+          <span className="text-text-subtle">
+            {isDeploymentInProgress(deployment.status) ? "Assigned when the deployment goes live" : "None, it never went live"}
+          </span>
         )}
       </Fact>
       <Fact label="Commit" className="sm:col-span-2">
@@ -295,7 +323,7 @@ function MetaGrid({ deployment }: { deployment: Deployment }) {
       </Fact>
       <Fact label="Environment">{ENVIRONMENT_LABELS[deployment.environment] ?? deployment.environment}</Fact>
       <Fact label="Deployed">
-        {deployment.deployedAt ? <RelativeTime date={deployment.deployedAt} /> : <span className="text-text-subtle">Not yet</span>}
+        {deployment.deployedAt ? <RelativeTime date={deployment.deployedAt} /> : <span className="text-text-subtle">{isDeploymentInProgress(deployment.status) ? "Not yet" : "Never"}</span>}
       </Fact>
     </dl>
   );

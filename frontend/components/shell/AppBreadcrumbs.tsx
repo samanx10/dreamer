@@ -10,6 +10,7 @@ import { useShell } from "./shell-context";
 const DASHBOARD_PAGES: Record<string, string> = {
   new: "New project",
   account: "Account",
+  cli: "Sign in to the CLI",
   _design: "Design system",
 };
 
@@ -46,6 +47,9 @@ export function AppBreadcrumbs({ className }: { className?: string }) {
       items.push({ label: "Projects", href: "/dashboard" });
       if (page) items.push({ label: DASHBOARD_PAGES[page] ?? page, href: `/dashboard/${page}` });
     }
+  } else if (segments[0] === "new") {
+    items.push({ label: "Projects", href: "/dashboard" });
+    items.push({ label: "Deploy from a link", href: pathname });
   } else if (segments[0] === "project" && segments[1]) {
     const projectId = segments[1];
     projectName = crumbLabels[projectId] ?? findProject(projectId)?.name ?? "Project";

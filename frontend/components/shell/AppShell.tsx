@@ -10,7 +10,9 @@ import { MascotProvider } from "@/components/mascot/mascot-context";
 import { OppyDock } from "@/components/mascot/OppyDock";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import { setMutationNavigator } from "@/lib/mutation";
+import { NotificationsProvider } from "@/lib/notifications-context";
 import { useSidebarCollapsed } from "@/lib/sidebar";
+import { LiveUpdates } from "./LiveUpdates";
 import { MobileNav } from "./MobileNav";
 import { ShellProvider } from "./shell-context";
 import { SidebarNav } from "./SidebarNav";
@@ -45,6 +47,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
         </main>
       </div>
       <MobileNav />
+      <LiveUpdates />
       <DeployWatcher />
       <OppyDock />
       <CommandPalette />
@@ -60,11 +63,13 @@ function ShellFrame({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ShellProvider>
-      <MascotProvider>
-        <TooltipProvider>
-          <ShellFrame>{children}</ShellFrame>
-        </TooltipProvider>
-      </MascotProvider>
+      <NotificationsProvider>
+        <MascotProvider>
+          <TooltipProvider>
+            <ShellFrame>{children}</ShellFrame>
+          </TooltipProvider>
+        </MascotProvider>
+      </NotificationsProvider>
     </ShellProvider>
   );
 }

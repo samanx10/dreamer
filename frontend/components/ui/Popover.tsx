@@ -9,6 +9,8 @@ export interface PopoverProps {
   trigger: ReactElement;
   /** Optional heading; becomes the popup's accessible name. */
   title?: ReactNode;
+  /** Accessible name when the heading is part of the content instead. */
+  "aria-label"?: string;
   children: ReactNode;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
@@ -17,13 +19,13 @@ export interface PopoverProps {
   className?: string;
 }
 
-export function Popover({ trigger, title, children, side = "bottom", align = "center", open, onOpenChange, className }: PopoverProps) {
+export function Popover({ trigger, title, children, side = "bottom", align = "center", open, onOpenChange, className, ...aria }: PopoverProps) {
   return (
     <BasePopover.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
         <BasePopover.Positioner side={side} align={align} sideOffset={6} className="z-popover">
-          <BasePopover.Popup className={cn(popupSurface, popupMotion, "w-72 max-w-(--available-width) p-3 outline-hidden", className)}>
+          <BasePopover.Popup aria-label={aria["aria-label"]} className={cn(popupSurface, popupMotion, "w-72 max-w-(--available-width) p-3 outline-hidden", className)}>
             {title && <BasePopover.Title className="mb-1 text-body-strong text-text">{title}</BasePopover.Title>}
             <div className="text-body text-text-muted">{children}</div>
           </BasePopover.Popup>

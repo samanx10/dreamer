@@ -39,5 +39,19 @@ test('commit_info and image_ready go to the durable stream', async () => {
 
 test('log lines stay on Pub/Sub', () => {
     publishLog('hello')
-    assert.deepEqual(calls, [['publish', 'deployment:dep-123', JSON.stringify({ type: 'log', level: 'INFO', message: 'hello', source: 'build' })]])
+    assert.equal(calls.length, 1)
+    const [cmd, channel, raw] = calls[0]
+    assert.deepEqual([cmd, channel], ['publish', 'deployment:dep-123'])
+    const { lineId, seq, ...line } = JSON.parse(raw)
+    assert.deepEqual(line, { type: 'log', level: 'INFO', message: 'hello', source: 'build' })
+    assert.match(lineId, /^[0-9a-f]{12}-\d+$/)
+    assert.equal(lineId.split('-')[1], String(seq))
+})
+
+test('identical log lines get different ids and increasing positions', () => {
+    publishLog('same')
+    publishLog('same', 'WARN')
+    const [a, b] = calls.map((c) => JSON.parse(c[2]))
+    assert.notEqual(a.lineId, b.lineId)
+    assert.equal(b.seq, a.seq + 1)
 })

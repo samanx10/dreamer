@@ -1,7 +1,7 @@
-import { Activity, Globe, KeyRound, LayoutDashboard, Rocket, Settings, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Globe, KeyRound, LayoutDashboard, Rocket, ScrollText, Settings, type LucideIcon } from "lucide-react";
 
 export interface ProjectSection {
-  key: "overview" | "deployments" | "metrics" | "env" | "domains" | "settings";
+  key: "overview" | "deployments" | "metrics" | "logs" | "env" | "domains" | "notifications" | "settings";
   label: string;
   /** Path segment after /project/[id]; "" for the overview. */
   segment: string;
@@ -14,8 +14,10 @@ export const PROJECT_SECTIONS: ProjectSection[] = [
   { key: "overview", label: "Overview", segment: "", icon: LayoutDashboard, shortcut: "O" },
   { key: "deployments", label: "Deployments", segment: "deployments", icon: Rocket, shortcut: "D" },
   { key: "metrics", label: "Metrics", segment: "metrics", icon: Activity, shortcut: "M" },
+  { key: "logs", label: "Runtime logs", segment: "logs", icon: ScrollText, shortcut: "L" },
   { key: "env", label: "Environment", segment: "env", icon: KeyRound, shortcut: "E" },
   { key: "domains", label: "Domains", segment: "domains", icon: Globe },
+  { key: "notifications", label: "Notifications", segment: "notifications", icon: Bell, shortcut: "N" },
   { key: "settings", label: "Settings", segment: "settings", icon: Settings, shortcut: "S" },
 ];
 

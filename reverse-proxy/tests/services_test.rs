@@ -1,8 +1,19 @@
-use dreamer_reverse_proxy::metrics::Metrics;
+use dreamer_reverse_proxy::metrics::{Metrics, Sample};
 use dreamer_reverse_proxy::routing::Router;
 use redis::AsyncCommands;
 use sqlx::postgres::PgPoolOptions;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+fn sample(client_ip: &str, status: u16, elapsed_ms: u64, bytes: u64) -> Sample<'_> {
+    Sample {
+        client_ip,
+        status,
+        elapsed_ms,
+        latency_ms: elapsed_ms,
+        bytes,
+        url: "/orders/42?token=secret",
+    }
+}
 
 #[tokio::test]
 async fn rediss_connects_with_a_trusted_ca() {
@@ -103,8 +114,8 @@ async fn route_cache_and_metrics_match_the_existing_services() {
 
     let metrics = Metrics::new(redis.clone());
     let project_id = format!("test-project-{unique}");
-    metrics.record(&project_id, "203.0.113.10", 200, 100, 12);
-    metrics.record(&project_id, "203.0.113.10", 502, 10, 0);
+    metrics.record(&project_id, sample("203.0.113.10", 200, 100, 12));
+    metrics.record(&project_id, sample("203.0.113.10", 502, 10, 0));
     metrics.flush().await.unwrap();
     let members: Vec<String> = inspector
         .smembers("metrics:active-intervals")
@@ -123,12 +134,22 @@ async fn route_cache_and_metrics_match_the_existing_services() {
         .await
         .unwrap();
     assert_eq!((requests, maximum, visitors), (2, 100, 1));
+    let deltas: Vec<String> = inspector
+        .lrange(format!("{base}:deltas"), 0, -1)
+        .await
+        .unwrap();
+    assert_eq!(
+        deltas,
+        [r#"{"lat":[[6,1],[13,1]],"other":[0,0,0],"paths":[["/orders/:id",2,0,1]],"v":1}"#]
+    );
+    let ttl: i64 = inspector.ttl(format!("{base}:deltas")).await.unwrap();
+    assert!(ttl > 0 && ttl <= 3600);
     let _: Option<String> = redis::cmd("GETDEL")
         .arg(format!("{base}:requests"))
         .query_async(&mut inspector)
         .await
         .unwrap();
-    metrics.record(&project_id, "203.0.113.11", 200, 20, 5);
+    metrics.record(&project_id, sample("203.0.113.11", 200, 20, 5));
     metrics.flush().await.unwrap();
     let ttl: i64 = inspector.ttl(format!("{base}:requests")).await.unwrap();
     assert!(ttl > 0 && ttl <= 3600);

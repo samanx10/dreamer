@@ -6,6 +6,7 @@ import { GitFork, KeyRound, Search, SearchX } from "lucide-react";
 import { useAuth } from "@/app/providers";
 import { listGithubRepos, describeApiError, getErrorRequestId } from "@/lib/dashboard-api";
 import type { GithubRepoSummary } from "@/lib/dashboard-types";
+import { GIT_SETTINGS_HREF } from "@/lib/git-settings";
 import { buttonClasses } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Card } from "@/components/ui/Card";
@@ -13,10 +14,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { NewProjectShell } from "./NewProjectShell";
 import { PublicRepoSearch } from "./PublicRepoSearch";
+import { TemplateGallery } from "./TemplateGallery";
 import { REPO_LIST, RepoRow, RepoRowsSkeleton, repoCountLabel } from "./RepoRow";
 
 const TITLE = "Import a Git repository";
-const GIT_SETTINGS_HREF = "/dashboard/account#git";
 
 /**
  * No personal access token stored yet: the repo list would be empty, so
@@ -37,6 +38,7 @@ function NoGitToken({ onSelect }: { onSelect: (repo: GithubRepoSummary) => void 
           </Link>
         }
       />
+      <TemplateGallery />
       <PublicRepoSearch onSelect={onSelect} />
     </NewProjectShell>
   );
@@ -147,6 +149,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: GithubRepoSummary) =
               Don&apos;t see a repository? Check the git token
             </Link>
           </div>
+          <TemplateGallery />
           <PublicRepoSearch onSelect={onSelect} />
         </>
       )}

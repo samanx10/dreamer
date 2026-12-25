@@ -6,7 +6,13 @@ import type {
   MetricsSeriesPoint,
   MetricTotals,
   ProjectMetricsSummary,
+  SiteHealth,
+  TopPaths,
 } from './metrics.types';
+import { assessHealth, HEALTH_WINDOW_MINUTES } from './health';
+import { emptyHistogram, latencyPercentiles, mergeHistogram, MIN_SAMPLES } from './latency-histogram';
+import { OTHER_PATHS } from './metric-delta';
+import { METRICS_INTERVAL_MS } from './metrics-aggregator';
 import type { ProjectMetricInterval } from '../generated/prisma/client';
 
 const RANGE_TO_MS: Record<MetricsRange, number> = {
@@ -28,6 +34,25 @@ const RANGE_TO_BUCKET_MS: Record<MetricsRange, number> = {
   '30d': 24 * 60 * 60 * 1000,
 };
 
+const TOP_PATHS_LIMIT = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const ROW_FIELDS = {
+  intervalStart: true,
+  requestCount: true,
+  visitorCount: true,
+  status2xx: true,
+  status3xx: true,
+  status4xx: true,
+  status5xx: true,
+  bytesTransferred: true,
+  responseTimeSumMs: true,
+  responseTimeMaxMs: true,
+  latencyHistogram: true,
+} as const;
+
+type MetricRow = Pick<ProjectMetricInterval, keyof typeof ROW_FIELDS>;
+
 function emptyTotals(): MetricTotals {
   return {
     requests: 0,
@@ -38,14 +63,19 @@ function emptyTotals(): MetricTotals {
     status4xx: 0,
     status5xx: 0,
     errorRate: 0,
+    serverErrorRate: 0,
     avgResponseTimeMs: 0,
+    p50Ms: null,
+    p95Ms: null,
+    latencySamples: 0,
     maxResponseTimeMs: 0,
     bytesTransferred: 0,
   };
 }
 
-function sumTotals(rows: ProjectMetricInterval[]): MetricTotals {
+function sumTotals(rows: readonly MetricRow[]): MetricTotals {
   const totals = emptyTotals();
+  const histogram = emptyHistogram();
   let responseTimeSumMs = 0n;
 
   for (const row of rows) {
@@ -66,45 +96,100 @@ function sumTotals(rows: ProjectMetricInterval[]): MetricTotals {
     totals.bytesTransferred += Number(row.bytesTransferred);
     totals.maxResponseTimeMs = Math.max(totals.maxResponseTimeMs, row.responseTimeMaxMs);
     responseTimeSumMs += row.responseTimeSumMs;
+    mergeHistogram(histogram, row.latencyHistogram);
   }
 
   // Deprecated alias kept for the current frontend; same number as visits.
   totals.visitors = totals.visits;
 
   totals.errorRate = totals.requests > 0 ? (totals.status4xx + totals.status5xx) / totals.requests : 0;
+  totals.serverErrorRate = totals.requests > 0 ? totals.status5xx / totals.requests : 0;
   totals.avgResponseTimeMs = totals.requests > 0 ? Number(responseTimeSumMs) / totals.requests : 0;
+
+  const latency = latencyPercentiles(histogram);
+  totals.p50Ms = latency.p50;
+  totals.p95Ms = latency.p95;
+  totals.latencySamples = latency.samples;
 
   return totals;
 }
 
-function buildSeries(rows: ProjectMetricInterval[], since: Date, bucketMs: number): MetricsSeriesPoint[] {
-  const buckets = new Map<number, ProjectMetricInterval[]>();
+/** One point per bucket from `start`, quiet buckets included, so a chart shows a gap in traffic as a gap. */
+function buildSeries(rows: readonly MetricRow[], start: number, rangeMs: number, bucketMs: number): MetricsSeriesPoint[] {
+  const buckets: MetricRow[][] = Array.from({ length: Math.ceil(rangeMs / bucketMs) }, () => []);
+  for (const row of rows) buckets[Math.floor((row.intervalStart.getTime() - start) / bucketMs)]?.push(row);
 
-  for (const row of rows) {
-    const offset = row.intervalStart.getTime() - since.getTime();
-    const bucketStart = since.getTime() + Math.floor(offset / bucketMs) * bucketMs;
-    const existing = buckets.get(bucketStart) ?? [];
-    existing.push(row);
-    buckets.set(bucketStart, existing);
-  }
+  return buckets.map((bucketRows, i) => {
+    const totals = sumTotals(bucketRows);
+    return {
+      timestamp: new Date(start + i * bucketMs).toISOString(),
+      requests: totals.requests,
+      visits: totals.visits,
+      visitors: totals.visits,
+      status2xx: totals.status2xx,
+      status3xx: totals.status3xx,
+      status4xx: totals.status4xx,
+      status5xx: totals.status5xx,
+      avgResponseTimeMs: Math.round(totals.avgResponseTimeMs),
+      p50Ms: totals.p50Ms,
+      p95Ms: totals.p95Ms,
+      bytesTransferred: totals.bytesTransferred,
+    };
+  });
+}
 
-  return [...buckets.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([bucketStart, bucketRows]) => {
-      const totals = sumTotals(bucketRows);
-      return {
-        timestamp: new Date(bucketStart).toISOString(),
-        requests: totals.requests,
-        visits: totals.visits,
-        visitors: totals.visits,
-        status2xx: totals.status2xx,
-        status3xx: totals.status3xx,
-        status4xx: totals.status4xx,
-        status5xx: totals.status5xx,
-        avgResponseTimeMs: Math.round(totals.avgResponseTimeMs),
-        bytesTransferred: totals.bytesTransferred,
-      };
-    });
+/** percentChange for values that may be missing: no comparison unless both periods have one. */
+function changeIfKnown(current: number | null, previous: number | null): number | null {
+  return current === null || previous === null ? null : percentChange(current, previous);
+}
+
+async function getTopPaths(projectId: string, since: Date): Promise<TopPaths> {
+  const where = { projectId, intervalStart: { gte: since } };
+  const [rows, all] = await Promise.all([
+    prisma.projectPathMetric.groupBy({
+      by: ['path'],
+      where: { ...where, path: { not: OTHER_PATHS } },
+      _sum: { requestCount: true, status4xx: true, status5xx: true },
+      orderBy: [{ _sum: { requestCount: 'desc' } }, { path: 'asc' }],
+      take: TOP_PATHS_LIMIT,
+    }),
+    prisma.projectPathMetric.aggregate({ where, _sum: { requestCount: true } }),
+  ]);
+  return {
+    paths: rows.map((row) => ({
+      path: row.path,
+      requests: row._sum.requestCount ?? 0,
+      status4xx: row._sum.status4xx ?? 0,
+      status5xx: row._sum.status5xx ?? 0,
+    })),
+    totalRequests: all._sum.requestCount ?? 0,
+  };
+}
+
+/** The last HEALTH_WINDOW_MINUTES against the day before them, whatever range the page shows. */
+async function getHealth(projectId: string, isLive: boolean, end: number): Promise<SiteHealth> {
+  const windowStart = end - HEALTH_WINDOW_MINUTES * 60 * 1000;
+  const [rows, lastActive] = await Promise.all([
+    prisma.projectMetricInterval.findMany({
+      where: { projectId, intervalStart: { gte: new Date(windowStart - DAY_MS) } },
+      select: ROW_FIELDS,
+    }),
+    prisma.projectMetricInterval.findFirst({
+      where: { projectId, requestCount: { gt: 0 }, intervalStart: { gte: new Date(end - RANGE_TO_MS['30d']) } },
+      orderBy: { intervalStart: 'desc' },
+      select: { intervalStart: true },
+    }),
+  ]);
+  const recent = sumTotals(rows.filter((row) => row.intervalStart.getTime() >= windowStart));
+  const usual = sumTotals(rows.filter((row) => row.intervalStart.getTime() < windowStart));
+  return assessHealth({
+    isLive,
+    requests: recent.requests,
+    serverErrors: recent.status5xx,
+    p95Ms: recent.p95Ms,
+    usualP95Ms: usual.p95Ms,
+    lastRequestAt: lastActive?.intervalStart ?? null,
+  });
 }
 
 // null when the previous period's baseline was 0 — percent change against
@@ -131,21 +216,28 @@ export async function getProjectMetrics(
   userId: string,
   range: MetricsRange
 ): Promise<ProjectMetricsSummary> {
-  await assertProjectOwnership(projectId, userId);
+  const project = await assertProjectOwnership(projectId, userId);
 
   const rangeMs = RANGE_TO_MS[range];
-  const now = new Date();
-  const since = new Date(now.getTime() - rangeMs);
-  const previousSince = new Date(since.getTime() - rangeMs);
+  const bucketMs = RANGE_TO_BUCKET_MS[range];
+  // Aligned to the storage intervals and ending with the open one, so both
+  // periods cover the same number of whole intervals.
+  const end = (Math.floor(Date.now() / METRICS_INTERVAL_MS) + 1) * METRICS_INTERVAL_MS;
+  const since = end - rangeMs;
+  const previousSince = since - rangeMs;
 
-  const [currentRows, previousRows] = await Promise.all([
+  const [currentRows, previousRows, topPaths, health] = await Promise.all([
     prisma.projectMetricInterval.findMany({
-      where: { projectId, intervalStart: { gte: since, lt: now } },
+      where: { projectId, intervalStart: { gte: new Date(since), lt: new Date(end) } },
       orderBy: { intervalStart: 'asc' },
+      select: ROW_FIELDS,
     }),
     prisma.projectMetricInterval.findMany({
-      where: { projectId, intervalStart: { gte: previousSince, lt: since } },
+      where: { projectId, intervalStart: { gte: new Date(previousSince), lt: new Date(since) } },
+      select: ROW_FIELDS,
     }),
+    getTopPaths(projectId, new Date(since)),
+    getHealth(projectId, project.activeDeploymentId !== null, end),
   ]);
 
   const totals = sumTotals(currentRows);
@@ -155,14 +247,24 @@ export async function getProjectMetrics(
     requests: percentChange(totals.requests, previousTotals.requests),
     visits: percentChange(totals.visits, previousTotals.visits),
     visitors: percentChange(totals.visits, previousTotals.visits),
-    errorRate: percentChange(totals.errorRate, previousTotals.errorRate),
+    // With no requests before there was no error rate either: nothing to compare with, not "no change".
+    errorRate: previousTotals.requests === 0 ? null : percentChange(totals.errorRate, previousTotals.errorRate),
+    serverErrorRate: previousTotals.requests === 0 ? null : percentChange(totals.serverErrorRate, previousTotals.serverErrorRate),
     avgResponseTimeMs: percentChange(totals.avgResponseTimeMs, previousTotals.avgResponseTimeMs),
+    p50Ms: changeIfKnown(totals.p50Ms, previousTotals.p50Ms),
+    p95Ms: changeIfKnown(totals.p95Ms, previousTotals.p95Ms),
+    bytesTransferred: percentChange(totals.bytesTransferred, previousTotals.bytesTransferred),
   };
 
   return {
     range,
     totals,
+    previousTotals,
     comparedToPreviousPeriod,
-    series: buildSeries(currentRows, since, RANGE_TO_BUCKET_MS[range]),
+    series: buildSeries(currentRows, since, rangeMs, bucketMs),
+    previousSeries: buildSeries(previousRows, previousSince, rangeMs, bucketMs),
+    topPaths,
+    health,
+    minSamples: MIN_SAMPLES,
   };
 }

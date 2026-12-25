@@ -100,8 +100,11 @@ services:
       - ./api-server/.env
     environment:
       # The build-worker service below runs the build and retention workers;
-      # without this the API would start a second build worker.
+      # without this the API would start a second build worker. Notifications are
+      # sent from this service only (RUN_NOTIFICATION_WORKER_IN_API, on by default).
       RUN_BUILD_WORKER_IN_API: "false"
+      APP_URL_SCHEME: http
+      APP_URL_PORT: ${REVERSE_PROXY_PORT:-8080}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -126,6 +129,9 @@ services:
       - ./api-server/.env
     environment:
       BUILD_WORKER_CONCURRENCY: ${BUILD_WORKER_CONCURRENCY:-5}
+      # Deployed apps open at http://<slug>.<domain>:<port> on a laptop.
+      APP_URL_SCHEME: http
+      APP_URL_PORT: ${REVERSE_PROXY_PORT:-8080}
     depends_on:
       postgres:
         condition: service_healthy

@@ -2,6 +2,17 @@ import { useSyncExternalStore } from "react";
 
 const NON_TEXT_INPUT_TYPES = new Set(["button", "checkbox", "radio", "range", "reset", "submit", "color", "file", "image"]);
 
+/**
+ * ⌘K / Ctrl+K. "repeat" is the same key held down: handled, so the browser
+ * doesn't act on it, but it must not toggle again.
+ */
+export function readPaletteKey(
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">,
+): "toggle" | "repeat" | null {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return null;
+  return event.repeat ? "repeat" : "toggle";
+}
+
 /** Single-key shortcuts must not fire while the user is typing. */
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

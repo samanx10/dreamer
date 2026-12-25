@@ -1,4 +1,4 @@
-use crate::metrics::Metrics;
+use crate::metrics::{Metrics, Sample};
 use crate::routing::{Route, Router};
 use crate::upstream_path::{static_path, static_rel};
 use axum::body::Body;
@@ -46,17 +46,24 @@ pub async fn handle(State(state): State<Arc<AppState>>, request: Request<Body>) 
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0);
     let client_ip = client_ip(request.headers(), peer);
+    // Kept as the client sent it: the static branch rewrites the path.
+    let url = request.uri().to_string();
     let metrics = state.metrics.clone();
     match forward(state, request, route, started, client_ip.clone()).await {
         Ok(response) => response,
         Err(error) => {
             tracing::error!(%error, "upstream proxy failed");
+            let elapsed_ms = elapsed_ms(started);
             metrics.record(
                 &project_id,
-                &client_ip,
-                502,
-                (started.elapsed().as_secs_f64() * 1000.0).round() as u64,
-                0,
+                Sample {
+                    client_ip: &client_ip,
+                    status: 502,
+                    elapsed_ms,
+                    latency_ms: elapsed_ms,
+                    bytes: 0,
+                    url: &url,
+                },
             );
             response(StatusCode::BAD_GATEWAY, "Bad gateway")
         }
@@ -124,13 +131,10 @@ async fn forward(
         }
     }
     let upstream = upstream.send().await?;
+    // How fast the site answers, not how fast the visitor downloads or how
+    // long a stream stays open.
+    let latency_ms = elapsed_ms(started);
     let status = upstream.status();
-    let content_length = upstream
-        .headers()
-        .get("content-length")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(0);
     let blocked = connection_tokens(upstream.headers());
     let mut result = Response::builder().status(status);
     for (name, value) in upstream.headers() {
@@ -138,47 +142,65 @@ async fn forward(
             result = result.header(name, value);
         }
     }
-    let guard = ResponseMetricGuard {
+    let mut guard = ResponseMetricGuard {
         metrics: state.metrics.clone(),
         project_id: route.project_id,
         client_ip,
         status: status.as_u16(),
+        url: parts.uri.to_string(),
         started,
-        content_length,
+        latency_ms,
+        bytes: 0,
     };
     let mut stream = upstream.bytes_stream();
     let measured = async_stream::stream! {
-        let _guard = guard;
         while let Some(chunk) = stream.next().await {
             match chunk {
-                Ok(bytes) => yield Ok(bytes),
+                Ok(bytes) => {
+                    guard.bytes += bytes.len() as u64;
+                    yield Ok(bytes);
+                }
                 Err(error) => {
                     yield Err(error);
-                    return;
+                    break;
                 }
             }
         }
+        drop(guard);
     };
     Ok(result.body(Body::from_stream(measured))?)
 }
 
+fn elapsed_ms(started: Instant) -> u64 {
+    (started.elapsed().as_secs_f64() * 1000.0).round() as u64
+}
+
+/// Records the request when the response is done: sent in full, failed
+/// part-way, or dropped because the client left. Body bytes are counted as
+/// they pass, so chunked and streamed responses are measured too.
 struct ResponseMetricGuard {
     metrics: Arc<Metrics>,
     project_id: String,
     client_ip: String,
     status: u16,
+    url: String,
     started: Instant,
-    content_length: u64,
+    latency_ms: u64,
+    bytes: u64,
 }
 
 impl Drop for ResponseMetricGuard {
     fn drop(&mut self) {
         self.metrics.record(
             &self.project_id,
-            &self.client_ip,
-            self.status,
-            (self.started.elapsed().as_secs_f64() * 1000.0).round() as u64,
-            self.content_length,
+            Sample {
+                client_ip: &self.client_ip,
+                status: self.status,
+                elapsed_ms: elapsed_ms(self.started),
+                latency_ms: self.latency_ms,
+                bytes: self.bytes,
+                url: &self.url,
+            },
         );
     }
 }
@@ -436,6 +458,52 @@ mod tests {
                 .unwrap();
             assert_eq!(&body[..], expected.as_bytes());
         }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn counts_streamed_bodies_and_stops_latency_at_the_headers() {
+        let app = axum::Router::new().fallback(|| async {
+            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            // No Content-Length, and the second half comes much later.
+            let body = async_stream::stream! {
+                yield Ok::<_, std::io::Error>(vec![b'a'; 3_000]);
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                yield Ok(vec![b'b'; 2_000]);
+            };
+            Response::new(Body::from_stream(body))
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let base = format!("http://{address}");
+        let state = state(&base);
+        let request = Request::builder()
+            .uri("/stream")
+            .header(HOST, "dynamic.singularitydev.xyz")
+            .body(Body::empty())
+            .unwrap();
+        let response = forward(
+            state.clone(),
+            request,
+            route("DYNAMIC", Some(base)),
+            Instant::now(),
+            "unknown".into(),
+        )
+        .await
+        .unwrap();
+        let body = axum::body::to_bytes(response.into_body(), 10_000)
+            .await
+            .unwrap();
+        assert_eq!(body.len(), 5_000);
+        let (requests, bytes, latency) = state.metrics.recorded();
+        assert_eq!((requests, bytes), (1, 5_000));
+        let bucket = latency.iter().position(|count| *count == 1).unwrap();
+        let bound = crate::request_metrics::LATENCY_BOUNDS_MS[bucket];
+        assert!(
+            (60..300).contains(&bound),
+            "latency bucket up to {bound} ms"
+        );
         server.abort();
     }
 }

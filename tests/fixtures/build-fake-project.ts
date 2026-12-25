@@ -15,7 +15,6 @@ export function buildFakeProject(overrides: Partial<Project> = {}): Project {
     defaultBranch: 'main',
     isPrivate: false,
 
-    installationId: 999111,
     repositoryId: 555222,
 
     autoDeployEnabled: true,

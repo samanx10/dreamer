@@ -118,8 +118,8 @@ export default function LoginClient() {
         description="Sign in to deploy, roll back and watch your projects."
         footer={
           <>
-            Forgot your password? Run <code className="font-mono text-caption text-text">scripts/reset-admin-password.ts</code> on
-            the server. The README&apos;s troubleshooting section shows how.
+            Forgot your password? Run <code className="font-mono text-caption text-text">scripts/reset-admin-password.ts</code>{" "}
+            on the server. The README&apos;s troubleshooting section shows how.
           </>
         }
       >

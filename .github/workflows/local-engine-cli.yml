@@ -1,0 +1,47 @@
+name: Local Engine CLI
+
+on:
+  push:
+    paths:
+      - "dreamer-cli/**"
+      - ".github/workflows/local-engine-cli.yml"
+  pull_request:
+    paths:
+      - "dreamer-cli/**"
+      - ".github/workflows/local-engine-cli.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [20, 24]
+        include:
+          - os: windows-latest
+            node: 24
+    defaults:
+      run:
+        working-directory: dreamer-cli
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # No install step: the CLI has no dependencies.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Test
+        run: npm test

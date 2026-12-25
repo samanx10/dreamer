@@ -2,16 +2,21 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { apiTokensRouter, tokenApiRouter } from './api-tokens';
 import { authRouter, requireAuth } from './auth';
 import { buildConfigRouter } from './build-config';
+import { cliLoginRouter } from './cli-login';
 import { deploymentsRouter } from './deployments';
 import { envVariablesRouter } from './env-variables';
 import { customDomainsRouter } from './domains';
 import { githubRepoRouter } from './integrations';
 import { githubWebhookRouter } from './webhooks';
+import { notificationsRouter } from './notifications';
 import { errorHandlerMiddleware } from './middleware/error-handler.middleware';
 import { requestContextMiddleware } from './middleware/request-context.middleware';
+import { onboardingRouter } from './onboarding';
 import { projectsRouter } from './projects';
+import { templatesRouter } from './templates';
 import { env } from './lib/env';
 import { logger } from './lib/logger';
 
@@ -115,16 +120,26 @@ app.use('/api/auth', authRouter);
 // is this route's auth either way.
 app.use('/api/webhooks/github', githubWebhookRouter);
 
+// Requests made with an API token (`dr_...`) are served here and only here.
+// requireAuth below refuses them, so any route not listed in
+// api-tokens/token-api.routes.ts is closed to tokens by default.
+app.use(tokenApiRouter);
+app.use('/api/tokens', requireAuth, apiTokensRouter);
+app.use('/api/cli/login', cliLoginRouter);
+
 // Everything under /api/projects, /api/deployments, etc. requires a logged-in
-// user — unlike /api/auth (where /register, /login, /github are intentionally
-// public), nothing here ever is. requireAuth is applied ONCE at each mount
-// point rather than route-by-route, since there are no per-route exceptions.
+// user — unlike /api/auth (where /setup and /login are intentionally public),
+// nothing here ever is. requireAuth is applied ONCE at each mount point rather
+// than route-by-route, since there are no per-route exceptions.
 app.use('/api/projects', requireAuth, projectsRouter);
 app.use('/api/deployments', requireAuth, deploymentsRouter);
 app.use('/api/env-variables', requireAuth, envVariablesRouter);
 app.use('/api/domains', requireAuth, customDomainsRouter);
 app.use('/api/build-config', requireAuth, buildConfigRouter);
 app.use('/api/github', requireAuth, githubRepoRouter);
+app.use('/api/notifications', requireAuth, notificationsRouter);
+app.use('/api/templates', requireAuth, templatesRouter);
+app.use('/api/onboarding', requireAuth, onboardingRouter);
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 

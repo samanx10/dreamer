@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
 import { getDeploymentIdFromPath } from "@/components/shell/nav-config";
 import { ProjectHeader } from "@/components/shell/ProjectHeader";
@@ -12,6 +12,8 @@ import type { Project } from "@/lib/dashboard-types";
 import { ProjectProvider } from "@/lib/project-context";
 import { useProjects } from "@/lib/projects-context";
 import { recordRecentProject } from "@/lib/recent-projects";
+import { useCoalesced } from "@/lib/use-coalesced";
+import { affectsProject, useUserEvents } from "@/lib/user-events";
 
 /**
  * Project context and header only; the shell itself lives in
@@ -28,8 +30,11 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   const [error, setError] = useState<unknown>(null);
   const [retrying, setRetrying] = useState(false);
 
+  const requestRef = useRef(0);
   const loadProject = useCallback(async () => {
+    const request = ++requestRef.current;
     const data = await getProject(projectId);
+    if (request !== requestRef.current) return; // a newer reload is on its way
     setProject(data);
     setError(null);
   }, [projectId]);
@@ -47,6 +52,12 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
       });
     return () => controller.abort();
   }, [projectId]);
+
+  // A deployment changed somewhere: reload which one is live. Pages below reload with the project.
+  const reloadLive = useCoalesced(() => void loadProject().catch(() => undefined));
+  useUserEvents((event) => {
+    if (affectsProject(event, projectId)) reloadLive();
+  });
 
   useEffect(() => {
     if (project?.id === projectId) recordRecentProject(projectId);

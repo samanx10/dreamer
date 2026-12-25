@@ -2,6 +2,7 @@ const express = require('express')
 const httpProxy = require('http-proxy')
 const { resolveRoute, startPoolWarmer, startRouteInvalidation } = require('./deployment-lookup')
 const { recordRequest, startFlushLoop, stopFlushLoop } = require('./metrics-recorder')
+const { createResponseObserver } = require('./response-metrics')
 const { rewriteStaticUrl } = require('./spa-rewrite')
 const { staticTarget } = require('./static-target')
 const { createUpstreamAgents, agentFor, stripHopByHopHeaders } = require('./upstream-agents')
@@ -9,7 +10,7 @@ const app = express()
 
 const PORT = process.env.PORT || 9000
 const BASE_PATH = process.env.BASE_PATH
-const BASE_DOMAIN = process.env.BASE_DOMAIN || 'singularitydev.xyz'
+const BASE_DOMAIN = process.env.BASE_DOMAIN || 'localtest.me'
 
 const proxy = httpProxy.createProxy()
 
@@ -17,6 +18,8 @@ const proxy = httpProxy.createProxy()
 // upstream-agents.js for why and for the header handling below.
 const upstreamAgents = createUpstreamAgents()
 proxy.on('proxyReq', stripHopByHopHeaders)
+
+const observeResponse = createResponseObserver(proxy, recordRequest)
 
 // Exactly one hop of trust (nginx) so req.ip resolves to the real client
 // address instead of the proxy's.
@@ -41,15 +44,11 @@ app.use(async (req, res) => {
         return
     }
 
-    // Recorded on 'finish' so statusCode/bytes reflect what the client
-    // actually received. Never awaited — a metrics failure must never
-    // affect the proxied response.
-    const requestStartedAt = process.hrtime.bigint()
-    res.once('finish', () => {
-        const responseTimeMs = Number(process.hrtime.bigint() - requestStartedAt) / 1_000_000
-        const bytesTransferred = Number(res.getHeader('content-length')) || 0
-        recordRequest(route.projectId, req.ip, res.statusCode, responseTimeMs, bytesTransferred)
-    })
+    // Every path below resolved to a real project, so metrics can be attributed
+    // to it. Recorded when the response closes (sent in full, or cut off by the
+    // client part-way) and never awaited — a metrics failure must never affect
+    // the proxied response.
+    observeResponse(req, res, route.projectId)
 
     if (route.type === 'DYNAMIC') {
         if (!route.appUrl) {

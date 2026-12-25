@@ -3,19 +3,21 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 /**
  * A tiny in-memory stand-in for the ioredis surface flushMetrics uses:
- * SMEMBERS, MULTI (GETDEL + PFCOUNT) and a pipeline (DEL + SREM). HLLs are
+ * SMEMBERS, MULTI (GETDEL + PFCOUNT + LRANGE + DEL) and a pipeline (DEL + SREM). HLLs are
  * modelled as a plain number (their PFCOUNT).
  */
 function createFakeRedis() {
   const strings = new Map<string, string>();
   const hll = new Map<string, number>();
   const set = new Set<string>();
+  const lists = new Map<string, string[]>();
   const stats = { multiExecs: 0, pipelineExecs: 0 };
 
   const redis = {
     strings,
     hll,
     set,
+    lists,
     stats,
     smembers: vi.fn(async () => [...set]),
     multi: vi.fn(() => {
@@ -33,6 +35,14 @@ function createFakeRedis() {
           ops.push(() => hll.get(key) ?? 0);
           return builder;
         },
+        lrange(key: string) {
+          ops.push(() => lists.get(key) ?? []);
+          return builder;
+        },
+        del(key: string) {
+          ops.push(() => Number(lists.delete(key)));
+          return builder;
+        },
         async exec() {
           stats.multiExecs += 1;
           return ops.map((op) => [null, op()]);
@@ -44,7 +54,7 @@ function createFakeRedis() {
       const ops: (() => unknown)[] = [];
       const builder = {
         del: vi.fn((...keys: string[]) => {
-          ops.push(() => keys.forEach((k) => (strings.delete(k), hll.delete(k))));
+          ops.push(() => keys.forEach((k) => (strings.delete(k), hll.delete(k), lists.delete(k))));
           return builder;
         }),
         srem: vi.fn((_key: string, member: string) => {
@@ -65,13 +75,14 @@ function createFakeRedis() {
 const redisMock = createFakeRedis();
 const prismaMock = {
   projectMetricInterval: { upsert: vi.fn() },
+  projectPathMetric: { findMany: vi.fn(), deleteMany: vi.fn() },
   $executeRaw: vi.fn().mockResolvedValue(1),
 };
 
 vi.mock('@api/lib/redis', () => ({ redis: redisMock }));
 vi.mock('@api/lib/prisma', () => ({ prisma: prismaMock }));
 
-const { flushMetrics, METRICS_INTERVAL_MS, FLUSH_CONCURRENCY } = await import('@api/metrics/metrics-aggregator');
+const { flushMetrics, METRICS_INTERVAL_MS, FLUSH_CONCURRENCY, PATH_RETENTION_DAYS } = await import('@api/metrics/metrics-aggregator');
 
 const NOW = 1_800_000_000_000 - (1_800_000_000_000 % METRICS_INTERVAL_MS) + 60_000; // 1 min into an interval
 const OPEN = NOW - 60_000; // current interval start
@@ -92,9 +103,12 @@ beforeEach(() => {
   redisMock.strings.clear();
   redisMock.hll.clear();
   redisMock.set.clear();
+  redisMock.lists.clear();
   redisMock.stats.multiExecs = 0;
   redisMock.stats.pipelineExecs = 0;
   prismaMock.projectMetricInterval.upsert.mockResolvedValue({});
+  prismaMock.projectPathMetric.findMany.mockResolvedValue([]);
+  prismaMock.projectPathMetric.deleteMany.mockResolvedValue({ count: 0 });
 });
 
 describe('flushMetrics', () => {
@@ -207,6 +221,12 @@ describe('flushMetrics', () => {
       pfcount() {
         return this;
       },
+      lrange() {
+        return this;
+      },
+      del() {
+        return this;
+      },
       exec: async () => {
         throw new Error('READONLY');
       },
@@ -217,5 +237,42 @@ describe('flushMetrics', () => {
     expect(prismaMock.projectMetricInterval.upsert).not.toHaveBeenCalled();
     expect(redisMock.strings.get('metrics:project-x:' + OPEN + ':requests')).toBe('10');
     errorSpy.mockRestore();
+  });
+
+  /** The $executeRaw call whose SQL contains `text`, as its bound values. */
+  function rawValues(text: string): unknown[] | undefined {
+    return prismaMock.$executeRaw.mock.calls.find(([strings]) => (strings as string[]).join('?').includes(text))?.slice(1);
+  }
+
+  it("merges every proxy flush's histogram and paths into the interval", async () => {
+    const { base } = seed('project-new', OPEN);
+    redisMock.lists.set(`${base}:deltas`, [
+      JSON.stringify({ v: 1, lat: [[2, 3]], paths: [['/', 2, 0, 0], ['/a', 1, 1, 0]], other: [0, 0, 0] }),
+      JSON.stringify({ v: 1, lat: [[2, 1], [30, 1]], paths: [['/', 1, 0, 1]], other: [1, 0, 0] }),
+    ]);
+
+    await flushMetrics(NOW);
+
+    const histogram = rawValues('latencyHistogram')![1] as number[];
+    expect(histogram).toHaveLength(31);
+    expect([histogram[2], histogram[30], histogram.reduce((a, b) => a + b, 0)]).toEqual([4, 1, 5]);
+    expect(rawValues('INSERT INTO "ProjectPathMetric"')!.slice(2)).toEqual([['/', '/a', '(other)'], [3, 1, 1], [0, 1, 0], [1, 0, 0]]);
+    expect(redisMock.lists.size).toBe(0);
+  });
+
+  it('an older proxy (counters only) writes no histogram and no paths', async () => {
+    seed('project-old', OPEN);
+    await flushMetrics(NOW);
+    expect(rawValues('latencyHistogram')![1]).toEqual([]); // empty adds nothing, not a row of zeros
+    expect(rawValues('INSERT INTO "ProjectPathMetric"')).toBeUndefined();
+  });
+
+  it('deletes expired path rows at most once an hour', async () => {
+    const later = NOW + 5 * 60 * 60 * 1000;
+    await flushMetrics(later);
+    await flushMetrics(later + 120_000);
+    expect(prismaMock.projectPathMetric.deleteMany).toHaveBeenCalledTimes(1);
+    const { lt } = prismaMock.projectPathMetric.deleteMany.mock.calls[0][0].where.intervalStart;
+    expect(later - lt.getTime()).toBe(PATH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
   });
 });

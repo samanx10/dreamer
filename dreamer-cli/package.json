@@ -1,0 +1,21 @@
+{
+  "name": "dreamer-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deploy to your self-hosted Dreamer from the terminal.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "dreamer": "bin/dreamer.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "test": "node --test test/commands.test.js test/unit.test.js"
+  }
+}

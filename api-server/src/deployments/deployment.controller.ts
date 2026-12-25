@@ -11,7 +11,8 @@ export async function createDeploymentHandler(req: Request, res: Response) {
     req.params.projectId as string,
     req.user!.id,
     req.body,
-    auditMeta(req)
+    auditMeta(req),
+    req.apiToken ? 'api' : 'manual'
   );
   res.status(201).json({ deployment });
 }

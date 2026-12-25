@@ -31,7 +31,7 @@ export function StatusBreakdownBar({ totals }: { totals: MetricTotals }) {
         <span className="text-caption text-text-subtle tabular">{pluralize(total, "response")}</span>
       </div>
 
-      <div aria-hidden className="flex h-2 w-full gap-px overflow-hidden rounded-full bg-surface-hover">
+      <div aria-hidden className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
         {total > 0 &&
           SEGMENTS.map((segment) => {
             const value = totals[segment.key];

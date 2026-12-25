@@ -117,6 +117,11 @@ deployment from click to live URL:
    straight to the MinIO path for STATIC, or to the deployment's app
    container for DYNAMIC.
 
+When a deployment goes live or fails, `api-server` also adds it to the
+dashboard's bell and sends it to the project's Slack, Discord and webhook
+channels. A slow or broken channel never holds up the deployment (see
+[Notifications](../notifications/README.md)).
+
 Every step above is covered in far more depth in its own doc — this page
 is the map, not the territory.
 

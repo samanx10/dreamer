@@ -6,13 +6,13 @@ routing), so there's plenty of room to contribute whether that's a bug fix, a ne
 framework detector, better docs, or test coverage.
 
 This repo covers the the self-hosted, open-source part of the project. 
-The hosted dashboard at [dreamer.samanp.xyz](dreamer.samanp.xyz) runs additional
+The hosted dashboard at [dreamer.samanp.xyz](https://dreamer.samanp.xyz) runs additional
 proprietary code (billing, multi-tenant auth) that isn't in here.
 
 ## Before you start
 
 - **Small fixes and clear bugs**: just open a PR.
-- **New features or anything touching the deployment state machine, routing, or auth**: open an issue first to talk it through. Some of these have non-obvious constraints (see [Design Decisions](README.md#design-decisions) in the README), and it's better to align before you spend time on an implementation.
+- **New features or anything touching the deployment state machine, routing, or auth**: open an issue first to talk it through. Some of these have non-obvious constraints (see [Design Decisions](https://github.com/samanx10/dreamer#design-decisions) in the README), and it's better to align before you spend time on an implementation.
 - **Questions**: GitHub Discussions/Issues, or email dreamer@samanp.xyz.
 
 ## Project structure
@@ -132,4 +132,4 @@ them.
 ## License
 
 By contributing, you agree your contribution is licensed under the project's
-[MIT License](LICENSE).
+[MIT License](https://github.com/samanx10/dreamer/blob/main/LICENSE).

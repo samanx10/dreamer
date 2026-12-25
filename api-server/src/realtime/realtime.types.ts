@@ -15,6 +15,9 @@ export interface DeploymentLogEvent {
   level: DeploymentLog['level'];
   message: string;
   source?: string;
+  /** Unique per line and its position in the build. Absent from build-engine images older than 2026-12-25. */
+  lineId?: string;
+  seq?: number;
 }
 
 export interface DeploymentStatusEvent {

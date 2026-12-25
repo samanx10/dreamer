@@ -20,14 +20,18 @@ import type {
   MetricsRange, // NEW
   Project,
   ProjectWithLatestDeployment,
-  ProjectMetricsSummary, // NEW
+  OnboardingStatus,
+  ProjectMetricsSummary,
+  RuntimeLogRange,
+  RuntimeLogsPage,
   PublicFrameworkPreset, // NEW
   RepoBranch, // NEW
+  Template,
   RepoEntry, // NEW
   RollbackMode,
 } from "./dashboard-types";
 
-async function parseJson<T>(res: Response): Promise<T> {
+export async function parseJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     throw new ApiError(data?.error ?? "The request failed. Try again.", data?.code, extractRequestId(data, res));
@@ -36,7 +40,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 }
 
 /** For endpoints that return no body (DELETE): throws an ApiError carrying the requestId. */
-async function ensureOk(res: Response, fallback: string): Promise<void> {
+export async function ensureOk(res: Response, fallback: string): Promise<void> {
   if (res.ok) return;
   const data = await res.json().catch(() => null);
   throw new ApiError(data?.error ?? fallback, data?.code, extractRequestId(data, res));
@@ -144,6 +148,35 @@ export function deleteProject(projectId: string, opts?: MutationOptions): Promis
 // New-project wizard: read-only browsing of the repos the stored personal
 // access token can see. Setting or clearing the token lives in lib/auth.ts
 // (Account > Git).
+
+/** One public repository by exact name, or a private one the stored token can read. */
+export async function getGithubRepo(fullName: string): Promise<GithubRepoSummary> {
+  const res = await apiFetch(`/api/github/repo?${new URLSearchParams({ fullName })}`);
+  return (await parseJson<{ repo: GithubRepoSummary }>(res)).repo;
+}
+
+export async function listTemplates(): Promise<Template[]> {
+  const res = await apiFetch("/api/templates");
+  return (await parseJson<{ templates: Template[] }>(res)).templates;
+}
+
+/** Creates a repository in the GitHub account the stored token belongs to. Never retried here: the caller shows what failed. */
+export async function createRepositoryFromTemplate(
+  templateId: string,
+  input: { name: string; isPrivate: boolean },
+): Promise<GithubRepoSummary> {
+  const res = await apiFetch(`/api/templates/${encodeURIComponent(templateId)}/repository`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return (await parseJson<{ repository: GithubRepoSummary }>(res)).repository;
+}
+
+export async function getOnboardingStatus(): Promise<OnboardingStatus> {
+  const res = await apiFetch("/api/onboarding");
+  return (await parseJson<{ onboarding: OnboardingStatus }>(res)).onboarding;
+}
 
 /** Every repo the stored token can see: the wizard's "Import Git Repository" step. Empty until a token is set. */
 export async function listGithubRepos(): Promise<GithubRepoSummary[]> {
@@ -274,10 +307,18 @@ export async function getDeployment(deploymentId: string): Promise<DeploymentDet
   return data.deployment;
 }
 
-export async function getDeploymentLogs(deploymentId: string, after = 0, limit = 500): Promise<LogLine[]> {
-  const res = await apiFetch(`/api/deployments/${deploymentId}/logs?after=${after}&limit=${limit}`);
-  const data = await parseJson<{ logs: LogLine[] }>(res);
-  return data.logs;
+const LOG_PAGE_SIZE = 1000; // the API's maximum
+
+/** Every stored line after a sequence number. The API pages from the start, and a failed build's error is at the end. */
+export async function getDeploymentLogs(deploymentId: string, afterSequence = 0): Promise<LogLine[]> {
+  const logs: LogLine[] = [];
+  for (;;) {
+    const after = logs[logs.length - 1]?.sequence ?? afterSequence;
+    const res = await apiFetch(`/api/deployments/${deploymentId}/logs?after=${after}&limit=${LOG_PAGE_SIZE}`);
+    const page = (await parseJson<{ logs: LogLine[] }>(res)).logs;
+    logs.push(...page);
+    if (page.length < LOG_PAGE_SIZE) return logs;
+  }
 }
 
 export interface RollbackResult {
@@ -304,6 +345,12 @@ export function rollbackDeployment(deploymentId: string, opts?: MutationOptions)
   });
 }
 
+const STOP_RESULT: Partial<Record<Deployment["status"], string>> = {
+  STARTING: "Stopping…",
+  LAUNCHING: "Canceling…",
+  CANCELLED: "Deployment canceled",
+};
+
 export function stopDeployment(deploymentId: string, opts?: MutationOptions): Promise<Deployment> {
   return runMutation({
     action: async () => {
@@ -312,7 +359,8 @@ export function stopDeployment(deploymentId: string, opts?: MutationOptions): Pr
       return data.deployment;
     },
     // A stop during STARTING is recorded and finishes once the start settles.
-    success: (deployment) => (deployment.status === "STARTING" ? "Stopping…" : "Deployment stopped"),
+    // The same goes for a cancel while the build is launching.
+    success: (deployment) => STOP_RESULT[deployment.status] ?? "Deployment stopped",
     error: "Couldn't stop deployment",
     onSuccess: (deployment) => {
       notifyProjectsChanged();
@@ -439,6 +487,21 @@ export async function getProjectMetrics(projectId: string, range: MetricsRange):
   const res = await apiFetch(`/api/projects/${projectId}/metrics?range=${range}`);
   const data = await parseJson<{ metrics: ProjectMetricsSummary }>(res);
   return data.metrics;
+}
+
+// Runtime logs
+
+export async function getRuntimeLogs(
+  projectId: string,
+  query: { range: RuntimeLogRange; search?: string; cursor?: string; after?: number },
+): Promise<RuntimeLogsPage> {
+  const params = new URLSearchParams({ range: query.range });
+  if (query.search) params.set("q", query.search);
+  if (query.cursor) params.set("cursor", query.cursor);
+  if (query.after) params.set("after", String(query.after));
+  const res = await apiFetch(`/api/projects/${projectId}/runtime-logs?${params}`);
+  const data = await parseJson<{ logs: RuntimeLogsPage }>(res);
+  return data.logs;
 }
 
 // Custom Domains

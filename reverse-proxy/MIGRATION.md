@@ -61,12 +61,22 @@ If Redis is unreachable, the Rust route cache allows up to 2 seconds for its
 first connection, 500 ms per command, then waits 5 seconds before retrying.
 Requests fall back to PostgreSQL during that cooldown.
 
-Visitor IPs are capped at 10,000 per active in-memory bucket in Rust, so the
+Visitor IPs are capped at 10,000 per active in-memory bucket in both, so the
 visitor metric can undercount during an unusually large burst; request and
-status counts remain exact.
+status counts remain exact. Redis flushes are retried after failures, but a
+timeout after Redis applied a transaction can duplicate observability counts.
 
 Neither implementation proxies WebSocket upgrades yet. Apps that need
 WebSockets behave the same on both.
+
+## Latency, paths and bytes
+
+Both proxies measure latency until the upstream's headers, count the body bytes
+they pass on, and push the same `deltas` entries, which the API server's
+`metrics-aggregator.ts` merges. `tests/metric-vectors.json` is run by both test
+suites; add a case there when the path rules change. One difference remains:
+when Redis is unreachable during a flush, Rust retries that batch and Node
+drops it.
 
 ## Checks
 

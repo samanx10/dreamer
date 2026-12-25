@@ -10,7 +10,7 @@ import { BadRequestError } from '../lib/errors';
  * simply left untouched.
  */
 export function validate(schema: z.ZodType) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  const middleware = (req: Request, res: Response, next: NextFunction) => {
     try {
       const parsed = schema.parse({
         body: req.body,
@@ -35,6 +35,8 @@ export function validate(schema: z.ZodType) {
       next(err);
     }
   };
+  // Readable by the API reference generator (scripts/api-reference).
+  return Object.assign(middleware, { schema });
 }
 
 // Live-tested response for a bad payload ({"email":"not-an-email","password":"short","name":""}):

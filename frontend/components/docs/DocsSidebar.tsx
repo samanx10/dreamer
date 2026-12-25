@@ -19,6 +19,8 @@ import {
   Rocket,
   ScanSearch,
   Server,
+  SquareTerminal,
+  Webhook,
   type LucideIcon,
 } from "lucide-react";
 import { docsGroups, docsManifest } from "@/lib/docs/docs-manifest";
@@ -40,6 +42,9 @@ const ICONS: Record<string, LucideIcon> = {
   "deployments/dynamic": Server,
   "reverse-proxy": Network,
   "wildcard-domains": Globe,
+  cli: SquareTerminal,
+  "api-tokens": KeyRound,
+  "api-reference": Webhook,
   "self-hosting": HardDrive,
   "local-setup": Laptop,
   contributing: GitPullRequest,

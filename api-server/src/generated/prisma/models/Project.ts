@@ -358,6 +358,9 @@ export type ProjectWhereInput = {
   customDomains?: Prisma.CustomDomainListRelationFilter
   webhookDeliveries?: Prisma.WebhookDeliveryListRelationFilter
   metricIntervals?: Prisma.ProjectMetricIntervalListRelationFilter
+  notificationChannels?: Prisma.NotificationChannelListRelationFilter
+  notificationEvents?: Prisma.NotificationEventListRelationFilter
+  pathMetrics?: Prisma.ProjectPathMetricListRelationFilter
 }
 
 export type ProjectOrderByWithRelationInput = {
@@ -389,6 +392,9 @@ export type ProjectOrderByWithRelationInput = {
   customDomains?: Prisma.CustomDomainOrderByRelationAggregateInput
   webhookDeliveries?: Prisma.WebhookDeliveryOrderByRelationAggregateInput
   metricIntervals?: Prisma.ProjectMetricIntervalOrderByRelationAggregateInput
+  notificationChannels?: Prisma.NotificationChannelOrderByRelationAggregateInput
+  notificationEvents?: Prisma.NotificationEventOrderByRelationAggregateInput
+  pathMetrics?: Prisma.ProjectPathMetricOrderByRelationAggregateInput
 }
 
 export type ProjectWhereUniqueInput = Prisma.AtLeast<{
@@ -423,6 +429,9 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   customDomains?: Prisma.CustomDomainListRelationFilter
   webhookDeliveries?: Prisma.WebhookDeliveryListRelationFilter
   metricIntervals?: Prisma.ProjectMetricIntervalListRelationFilter
+  notificationChannels?: Prisma.NotificationChannelListRelationFilter
+  notificationEvents?: Prisma.NotificationEventListRelationFilter
+  pathMetrics?: Prisma.ProjectPathMetricListRelationFilter
 }, "id" | "slug">
 
 export type ProjectOrderByWithAggregationInput = {
@@ -511,6 +520,9 @@ export type ProjectCreateInput = {
   customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateInput = {
@@ -541,6 +553,9 @@ export type ProjectUncheckedCreateInput = {
   customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUpdateInput = {
@@ -571,6 +586,9 @@ export type ProjectUpdateInput = {
   customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateInput = {
@@ -601,6 +619,9 @@ export type ProjectUncheckedUpdateInput = {
   customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyInput = {
@@ -903,6 +924,48 @@ export type ProjectUpdateOneRequiredWithoutMetricIntervalsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutMetricIntervalsInput, Prisma.ProjectUpdateWithoutMetricIntervalsInput>, Prisma.ProjectUncheckedUpdateWithoutMetricIntervalsInput>
 }
 
+export type ProjectCreateNestedOneWithoutPathMetricsInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutPathMetricsInput, Prisma.ProjectUncheckedCreateWithoutPathMetricsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutPathMetricsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneRequiredWithoutPathMetricsNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutPathMetricsInput, Prisma.ProjectUncheckedCreateWithoutPathMetricsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutPathMetricsInput
+  upsert?: Prisma.ProjectUpsertWithoutPathMetricsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutPathMetricsInput, Prisma.ProjectUpdateWithoutPathMetricsInput>, Prisma.ProjectUncheckedUpdateWithoutPathMetricsInput>
+}
+
+export type ProjectCreateNestedOneWithoutNotificationChannelsInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationChannelsInput, Prisma.ProjectUncheckedCreateWithoutNotificationChannelsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutNotificationChannelsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneRequiredWithoutNotificationChannelsNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationChannelsInput, Prisma.ProjectUncheckedCreateWithoutNotificationChannelsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutNotificationChannelsInput
+  upsert?: Prisma.ProjectUpsertWithoutNotificationChannelsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutNotificationChannelsInput, Prisma.ProjectUpdateWithoutNotificationChannelsInput>, Prisma.ProjectUncheckedUpdateWithoutNotificationChannelsInput>
+}
+
+export type ProjectCreateNestedOneWithoutNotificationEventsInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationEventsInput, Prisma.ProjectUncheckedCreateWithoutNotificationEventsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutNotificationEventsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneRequiredWithoutNotificationEventsNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationEventsInput, Prisma.ProjectUncheckedCreateWithoutNotificationEventsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutNotificationEventsInput
+  upsert?: Prisma.ProjectUpsertWithoutNotificationEventsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutNotificationEventsInput, Prisma.ProjectUpdateWithoutNotificationEventsInput>, Prisma.ProjectUncheckedUpdateWithoutNotificationEventsInput>
+}
+
 export type ProjectCreateWithoutUserInput = {
   id?: string
   name: string
@@ -930,6 +993,9 @@ export type ProjectCreateWithoutUserInput = {
   customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutUserInput = {
@@ -959,6 +1025,9 @@ export type ProjectUncheckedCreateWithoutUserInput = {
   customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutUserInput = {
@@ -1042,6 +1111,9 @@ export type ProjectCreateWithoutDeploymentsInput = {
   customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutDeploymentsInput = {
@@ -1071,6 +1143,9 @@ export type ProjectUncheckedCreateWithoutDeploymentsInput = {
   customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutDeploymentsInput = {
@@ -1116,6 +1191,9 @@ export type ProjectUpdateWithoutDeploymentsInput = {
   customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutDeploymentsInput = {
@@ -1145,6 +1223,9 @@ export type ProjectUncheckedUpdateWithoutDeploymentsInput = {
   customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutEnvVariablesInput = {
@@ -1174,6 +1255,9 @@ export type ProjectCreateWithoutEnvVariablesInput = {
   customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutEnvVariablesInput = {
@@ -1203,6 +1287,9 @@ export type ProjectUncheckedCreateWithoutEnvVariablesInput = {
   customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutEnvVariablesInput = {
@@ -1248,6 +1335,9 @@ export type ProjectUpdateWithoutEnvVariablesInput = {
   customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutEnvVariablesInput = {
@@ -1277,6 +1367,9 @@ export type ProjectUncheckedUpdateWithoutEnvVariablesInput = {
   customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutCustomDomainsInput = {
@@ -1306,6 +1399,9 @@ export type ProjectCreateWithoutCustomDomainsInput = {
   envVariables?: Prisma.EnvVariableCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutCustomDomainsInput = {
@@ -1335,6 +1431,9 @@ export type ProjectUncheckedCreateWithoutCustomDomainsInput = {
   envVariables?: Prisma.EnvVariableUncheckedCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutCustomDomainsInput = {
@@ -1380,6 +1479,9 @@ export type ProjectUpdateWithoutCustomDomainsInput = {
   envVariables?: Prisma.EnvVariableUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutCustomDomainsInput = {
@@ -1409,6 +1511,9 @@ export type ProjectUncheckedUpdateWithoutCustomDomainsInput = {
   envVariables?: Prisma.EnvVariableUncheckedUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutWebhookDeliveriesInput = {
@@ -1438,6 +1543,9 @@ export type ProjectCreateWithoutWebhookDeliveriesInput = {
   envVariables?: Prisma.EnvVariableCreateNestedManyWithoutProjectInput
   customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutWebhookDeliveriesInput = {
@@ -1467,6 +1575,9 @@ export type ProjectUncheckedCreateWithoutWebhookDeliveriesInput = {
   envVariables?: Prisma.EnvVariableUncheckedCreateNestedManyWithoutProjectInput
   customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutWebhookDeliveriesInput = {
@@ -1512,6 +1623,9 @@ export type ProjectUpdateWithoutWebhookDeliveriesInput = {
   envVariables?: Prisma.EnvVariableUpdateManyWithoutProjectNestedInput
   customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutWebhookDeliveriesInput = {
@@ -1541,6 +1655,9 @@ export type ProjectUncheckedUpdateWithoutWebhookDeliveriesInput = {
   envVariables?: Prisma.EnvVariableUncheckedUpdateManyWithoutProjectNestedInput
   customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutMetricIntervalsInput = {
@@ -1570,6 +1687,9 @@ export type ProjectCreateWithoutMetricIntervalsInput = {
   envVariables?: Prisma.EnvVariableCreateNestedManyWithoutProjectInput
   customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutMetricIntervalsInput = {
@@ -1599,6 +1719,9 @@ export type ProjectUncheckedCreateWithoutMetricIntervalsInput = {
   envVariables?: Prisma.EnvVariableUncheckedCreateNestedManyWithoutProjectInput
   customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutMetricIntervalsInput = {
@@ -1644,6 +1767,9 @@ export type ProjectUpdateWithoutMetricIntervalsInput = {
   envVariables?: Prisma.EnvVariableUpdateManyWithoutProjectNestedInput
   customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutMetricIntervalsInput = {
@@ -1673,6 +1799,441 @@ export type ProjectUncheckedUpdateWithoutMetricIntervalsInput = {
   envVariables?: Prisma.EnvVariableUncheckedUpdateManyWithoutProjectNestedInput
   customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectCreateWithoutPathMetricsInput = {
+  id?: string
+  name: string
+  slug: string
+  description?: string | null
+  repoUrl: string
+  repoFullName?: string | null
+  defaultBranch?: string
+  isPrivate?: boolean
+  repositoryId?: number | null
+  autoDeployEnabled?: boolean
+  buildCommand?: string | null
+  installCommand?: string | null
+  outputDirectory?: string | null
+  rootDirectory?: string | null
+  detectedFramework?: $Enums.Framework | null
+  detectedDeploymentType?: $Enums.DeploymentType | null
+  activeDeploymentId?: string | null
+  lastDeployedAt?: Date | string | null
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  user: Prisma.UserCreateNestedOneWithoutProjectsInput
+  deployments?: Prisma.DeploymentCreateNestedManyWithoutProjectInput
+  envVariables?: Prisma.EnvVariableCreateNestedManyWithoutProjectInput
+  customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
+  webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
+  metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutPathMetricsInput = {
+  id?: string
+  userId: string
+  name: string
+  slug: string
+  description?: string | null
+  repoUrl: string
+  repoFullName?: string | null
+  defaultBranch?: string
+  isPrivate?: boolean
+  repositoryId?: number | null
+  autoDeployEnabled?: boolean
+  buildCommand?: string | null
+  installCommand?: string | null
+  outputDirectory?: string | null
+  rootDirectory?: string | null
+  detectedFramework?: $Enums.Framework | null
+  detectedDeploymentType?: $Enums.DeploymentType | null
+  activeDeploymentId?: string | null
+  lastDeployedAt?: Date | string | null
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deployments?: Prisma.DeploymentUncheckedCreateNestedManyWithoutProjectInput
+  envVariables?: Prisma.EnvVariableUncheckedCreateNestedManyWithoutProjectInput
+  customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutPathMetricsInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutPathMetricsInput, Prisma.ProjectUncheckedCreateWithoutPathMetricsInput>
+}
+
+export type ProjectUpsertWithoutPathMetricsInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutPathMetricsInput, Prisma.ProjectUncheckedUpdateWithoutPathMetricsInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutPathMetricsInput, Prisma.ProjectUncheckedCreateWithoutPathMetricsInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutPathMetricsInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutPathMetricsInput, Prisma.ProjectUncheckedUpdateWithoutPathMetricsInput>
+}
+
+export type ProjectUpdateWithoutPathMetricsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  repoUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  repoFullName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultBranch?: Prisma.StringFieldUpdateOperationsInput | string
+  isPrivate?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  repositoryId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  autoDeployEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  buildCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  installCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  rootDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedFramework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  detectedDeploymentType?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  activeDeploymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastDeployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
+  deployments?: Prisma.DeploymentUpdateManyWithoutProjectNestedInput
+  envVariables?: Prisma.EnvVariableUpdateManyWithoutProjectNestedInput
+  customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutPathMetricsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  userId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  repoUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  repoFullName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultBranch?: Prisma.StringFieldUpdateOperationsInput | string
+  isPrivate?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  repositoryId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  autoDeployEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  buildCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  installCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  rootDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedFramework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  detectedDeploymentType?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  activeDeploymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastDeployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deployments?: Prisma.DeploymentUncheckedUpdateManyWithoutProjectNestedInput
+  envVariables?: Prisma.EnvVariableUncheckedUpdateManyWithoutProjectNestedInput
+  customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectCreateWithoutNotificationChannelsInput = {
+  id?: string
+  name: string
+  slug: string
+  description?: string | null
+  repoUrl: string
+  repoFullName?: string | null
+  defaultBranch?: string
+  isPrivate?: boolean
+  repositoryId?: number | null
+  autoDeployEnabled?: boolean
+  buildCommand?: string | null
+  installCommand?: string | null
+  outputDirectory?: string | null
+  rootDirectory?: string | null
+  detectedFramework?: $Enums.Framework | null
+  detectedDeploymentType?: $Enums.DeploymentType | null
+  activeDeploymentId?: string | null
+  lastDeployedAt?: Date | string | null
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  user: Prisma.UserCreateNestedOneWithoutProjectsInput
+  deployments?: Prisma.DeploymentCreateNestedManyWithoutProjectInput
+  envVariables?: Prisma.EnvVariableCreateNestedManyWithoutProjectInput
+  customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
+  webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
+  metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutNotificationChannelsInput = {
+  id?: string
+  userId: string
+  name: string
+  slug: string
+  description?: string | null
+  repoUrl: string
+  repoFullName?: string | null
+  defaultBranch?: string
+  isPrivate?: boolean
+  repositoryId?: number | null
+  autoDeployEnabled?: boolean
+  buildCommand?: string | null
+  installCommand?: string | null
+  outputDirectory?: string | null
+  rootDirectory?: string | null
+  detectedFramework?: $Enums.Framework | null
+  detectedDeploymentType?: $Enums.DeploymentType | null
+  activeDeploymentId?: string | null
+  lastDeployedAt?: Date | string | null
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deployments?: Prisma.DeploymentUncheckedCreateNestedManyWithoutProjectInput
+  envVariables?: Prisma.EnvVariableUncheckedCreateNestedManyWithoutProjectInput
+  customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutNotificationChannelsInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationChannelsInput, Prisma.ProjectUncheckedCreateWithoutNotificationChannelsInput>
+}
+
+export type ProjectUpsertWithoutNotificationChannelsInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutNotificationChannelsInput, Prisma.ProjectUncheckedUpdateWithoutNotificationChannelsInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationChannelsInput, Prisma.ProjectUncheckedCreateWithoutNotificationChannelsInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutNotificationChannelsInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutNotificationChannelsInput, Prisma.ProjectUncheckedUpdateWithoutNotificationChannelsInput>
+}
+
+export type ProjectUpdateWithoutNotificationChannelsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  repoUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  repoFullName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultBranch?: Prisma.StringFieldUpdateOperationsInput | string
+  isPrivate?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  repositoryId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  autoDeployEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  buildCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  installCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  rootDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedFramework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  detectedDeploymentType?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  activeDeploymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastDeployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
+  deployments?: Prisma.DeploymentUpdateManyWithoutProjectNestedInput
+  envVariables?: Prisma.EnvVariableUpdateManyWithoutProjectNestedInput
+  customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutNotificationChannelsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  userId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  repoUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  repoFullName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultBranch?: Prisma.StringFieldUpdateOperationsInput | string
+  isPrivate?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  repositoryId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  autoDeployEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  buildCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  installCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  rootDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedFramework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  detectedDeploymentType?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  activeDeploymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastDeployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deployments?: Prisma.DeploymentUncheckedUpdateManyWithoutProjectNestedInput
+  envVariables?: Prisma.EnvVariableUncheckedUpdateManyWithoutProjectNestedInput
+  customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectCreateWithoutNotificationEventsInput = {
+  id?: string
+  name: string
+  slug: string
+  description?: string | null
+  repoUrl: string
+  repoFullName?: string | null
+  defaultBranch?: string
+  isPrivate?: boolean
+  repositoryId?: number | null
+  autoDeployEnabled?: boolean
+  buildCommand?: string | null
+  installCommand?: string | null
+  outputDirectory?: string | null
+  rootDirectory?: string | null
+  detectedFramework?: $Enums.Framework | null
+  detectedDeploymentType?: $Enums.DeploymentType | null
+  activeDeploymentId?: string | null
+  lastDeployedAt?: Date | string | null
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  user: Prisma.UserCreateNestedOneWithoutProjectsInput
+  deployments?: Prisma.DeploymentCreateNestedManyWithoutProjectInput
+  envVariables?: Prisma.EnvVariableCreateNestedManyWithoutProjectInput
+  customDomains?: Prisma.CustomDomainCreateNestedManyWithoutProjectInput
+  webhookDeliveries?: Prisma.WebhookDeliveryCreateNestedManyWithoutProjectInput
+  metricIntervals?: Prisma.ProjectMetricIntervalCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutNotificationEventsInput = {
+  id?: string
+  userId: string
+  name: string
+  slug: string
+  description?: string | null
+  repoUrl: string
+  repoFullName?: string | null
+  defaultBranch?: string
+  isPrivate?: boolean
+  repositoryId?: number | null
+  autoDeployEnabled?: boolean
+  buildCommand?: string | null
+  installCommand?: string | null
+  outputDirectory?: string | null
+  rootDirectory?: string | null
+  detectedFramework?: $Enums.Framework | null
+  detectedDeploymentType?: $Enums.DeploymentType | null
+  activeDeploymentId?: string | null
+  lastDeployedAt?: Date | string | null
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deployments?: Prisma.DeploymentUncheckedCreateNestedManyWithoutProjectInput
+  envVariables?: Prisma.EnvVariableUncheckedCreateNestedManyWithoutProjectInput
+  customDomains?: Prisma.CustomDomainUncheckedCreateNestedManyWithoutProjectInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUncheckedCreateNestedManyWithoutProjectInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUncheckedCreateNestedManyWithoutProjectInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedCreateNestedManyWithoutProjectInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutNotificationEventsInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationEventsInput, Prisma.ProjectUncheckedCreateWithoutNotificationEventsInput>
+}
+
+export type ProjectUpsertWithoutNotificationEventsInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutNotificationEventsInput, Prisma.ProjectUncheckedUpdateWithoutNotificationEventsInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutNotificationEventsInput, Prisma.ProjectUncheckedCreateWithoutNotificationEventsInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutNotificationEventsInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutNotificationEventsInput, Prisma.ProjectUncheckedUpdateWithoutNotificationEventsInput>
+}
+
+export type ProjectUpdateWithoutNotificationEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  repoUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  repoFullName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultBranch?: Prisma.StringFieldUpdateOperationsInput | string
+  isPrivate?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  repositoryId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  autoDeployEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  buildCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  installCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  rootDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedFramework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  detectedDeploymentType?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  activeDeploymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastDeployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
+  deployments?: Prisma.DeploymentUpdateManyWithoutProjectNestedInput
+  envVariables?: Prisma.EnvVariableUpdateManyWithoutProjectNestedInput
+  customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutNotificationEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  userId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  repoUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  repoFullName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultBranch?: Prisma.StringFieldUpdateOperationsInput | string
+  isPrivate?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  repositoryId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  autoDeployEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  buildCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  installCommand?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  rootDirectory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedFramework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  detectedDeploymentType?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  activeDeploymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastDeployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deployments?: Prisma.DeploymentUncheckedUpdateManyWithoutProjectNestedInput
+  envVariables?: Prisma.EnvVariableUncheckedUpdateManyWithoutProjectNestedInput
+  customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
+  webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
+  metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyUserInput = {
@@ -1726,6 +2287,9 @@ export type ProjectUpdateWithoutUserInput = {
   customDomains?: Prisma.CustomDomainUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutUserInput = {
@@ -1755,6 +2319,9 @@ export type ProjectUncheckedUpdateWithoutUserInput = {
   customDomains?: Prisma.CustomDomainUncheckedUpdateManyWithoutProjectNestedInput
   webhookDeliveries?: Prisma.WebhookDeliveryUncheckedUpdateManyWithoutProjectNestedInput
   metricIntervals?: Prisma.ProjectMetricIntervalUncheckedUpdateManyWithoutProjectNestedInput
+  notificationChannels?: Prisma.NotificationChannelUncheckedUpdateManyWithoutProjectNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutProjectNestedInput
+  pathMetrics?: Prisma.ProjectPathMetricUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateManyWithoutUserInput = {
@@ -1792,6 +2359,9 @@ export type ProjectCountOutputType = {
   customDomains: number
   webhookDeliveries: number
   metricIntervals: number
+  notificationChannels: number
+  notificationEvents: number
+  pathMetrics: number
 }
 
 export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1800,6 +2370,9 @@ export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extension
   customDomains?: boolean | ProjectCountOutputTypeCountCustomDomainsArgs
   webhookDeliveries?: boolean | ProjectCountOutputTypeCountWebhookDeliveriesArgs
   metricIntervals?: boolean | ProjectCountOutputTypeCountMetricIntervalsArgs
+  notificationChannels?: boolean | ProjectCountOutputTypeCountNotificationChannelsArgs
+  notificationEvents?: boolean | ProjectCountOutputTypeCountNotificationEventsArgs
+  pathMetrics?: boolean | ProjectCountOutputTypeCountPathMetricsArgs
 }
 
 /**
@@ -1847,6 +2420,27 @@ export type ProjectCountOutputTypeCountMetricIntervalsArgs<ExtArgs extends runti
   where?: Prisma.ProjectMetricIntervalWhereInput
 }
 
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountNotificationChannelsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.NotificationChannelWhereInput
+}
+
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountNotificationEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.NotificationEventWhereInput
+}
+
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountPathMetricsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectPathMetricWhereInput
+}
+
 
 export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1877,6 +2471,9 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   customDomains?: boolean | Prisma.Project$customDomainsArgs<ExtArgs>
   webhookDeliveries?: boolean | Prisma.Project$webhookDeliveriesArgs<ExtArgs>
   metricIntervals?: boolean | Prisma.Project$metricIntervalsArgs<ExtArgs>
+  notificationChannels?: boolean | Prisma.Project$notificationChannelsArgs<ExtArgs>
+  notificationEvents?: boolean | Prisma.Project$notificationEventsArgs<ExtArgs>
+  pathMetrics?: boolean | Prisma.Project$pathMetricsArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["project"]>
 
@@ -1965,6 +2562,9 @@ export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
   customDomains?: boolean | Prisma.Project$customDomainsArgs<ExtArgs>
   webhookDeliveries?: boolean | Prisma.Project$webhookDeliveriesArgs<ExtArgs>
   metricIntervals?: boolean | Prisma.Project$metricIntervalsArgs<ExtArgs>
+  notificationChannels?: boolean | Prisma.Project$notificationChannelsArgs<ExtArgs>
+  notificationEvents?: boolean | Prisma.Project$notificationEventsArgs<ExtArgs>
+  pathMetrics?: boolean | Prisma.Project$pathMetricsArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ProjectIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1983,6 +2583,9 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     customDomains: Prisma.$CustomDomainPayload<ExtArgs>[]
     webhookDeliveries: Prisma.$WebhookDeliveryPayload<ExtArgs>[]
     metricIntervals: Prisma.$ProjectMetricIntervalPayload<ExtArgs>[]
+    notificationChannels: Prisma.$NotificationChannelPayload<ExtArgs>[]
+    notificationEvents: Prisma.$NotificationEventPayload<ExtArgs>[]
+    pathMetrics: Prisma.$ProjectPathMetricPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -2407,6 +3010,9 @@ export interface Prisma__ProjectClient<T, Null = never, ExtArgs extends runtime.
   customDomains<T extends Prisma.Project$customDomainsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$customDomainsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CustomDomainPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   webhookDeliveries<T extends Prisma.Project$webhookDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$webhookDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WebhookDeliveryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   metricIntervals<T extends Prisma.Project$metricIntervalsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$metricIntervalsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectMetricIntervalPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  notificationChannels<T extends Prisma.Project$notificationChannelsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$notificationChannelsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationChannelPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  notificationEvents<T extends Prisma.Project$notificationEventsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$notificationEventsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationEventPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  pathMetrics<T extends Prisma.Project$pathMetricsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$pathMetricsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectPathMetricPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2976,6 +3582,78 @@ export type Project$metricIntervalsArgs<ExtArgs extends runtime.Types.Extensions
   take?: number
   skip?: number
   distinct?: Prisma.ProjectMetricIntervalScalarFieldEnum | Prisma.ProjectMetricIntervalScalarFieldEnum[]
+}
+
+/**
+ * Project.notificationChannels
+ */
+export type Project$notificationChannelsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the NotificationChannel
+   */
+  select?: Prisma.NotificationChannelSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the NotificationChannel
+   */
+  omit?: Prisma.NotificationChannelOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.NotificationChannelInclude<ExtArgs> | null
+  where?: Prisma.NotificationChannelWhereInput
+  orderBy?: Prisma.NotificationChannelOrderByWithRelationInput | Prisma.NotificationChannelOrderByWithRelationInput[]
+  cursor?: Prisma.NotificationChannelWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.NotificationChannelScalarFieldEnum | Prisma.NotificationChannelScalarFieldEnum[]
+}
+
+/**
+ * Project.notificationEvents
+ */
+export type Project$notificationEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the NotificationEvent
+   */
+  select?: Prisma.NotificationEventSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the NotificationEvent
+   */
+  omit?: Prisma.NotificationEventOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.NotificationEventInclude<ExtArgs> | null
+  where?: Prisma.NotificationEventWhereInput
+  orderBy?: Prisma.NotificationEventOrderByWithRelationInput | Prisma.NotificationEventOrderByWithRelationInput[]
+  cursor?: Prisma.NotificationEventWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.NotificationEventScalarFieldEnum | Prisma.NotificationEventScalarFieldEnum[]
+}
+
+/**
+ * Project.pathMetrics
+ */
+export type Project$pathMetricsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectPathMetric
+   */
+  select?: Prisma.ProjectPathMetricSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectPathMetric
+   */
+  omit?: Prisma.ProjectPathMetricOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectPathMetricInclude<ExtArgs> | null
+  where?: Prisma.ProjectPathMetricWhereInput
+  orderBy?: Prisma.ProjectPathMetricOrderByWithRelationInput | Prisma.ProjectPathMetricOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectPathMetricWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectPathMetricScalarFieldEnum | Prisma.ProjectPathMetricScalarFieldEnum[]
 }
 
 /**

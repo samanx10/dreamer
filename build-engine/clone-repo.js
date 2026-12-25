@@ -78,7 +78,17 @@ function cloneError(message) {
     return error
 }
 
-const targetPath = '/home/app/output'
+/** Reported as ROOT_DIR_INVALID, so the dashboard can point at the Root directory setting. */
+function rootDirError(message) {
+    const error = new Error(message)
+    error.step = 'build'
+    error.errorCode = 'ROOT_DIR_INVALID'
+    return error
+}
+
+// Outside /home/app on purpose: npm and Node look for package.json and
+// node_modules in every parent folder, and would find build-engine's own.
+const targetPath = '/home/build/output'
 
 async function runClone() {
     if (!GIT_REPOSITORY_URL) {
@@ -153,10 +163,14 @@ function getBuildContextPath() {
     const normalizedTarget = path.normalize(targetPath + path.sep)
 
     if (!path.normalize(resolved + path.sep).startsWith(normalizedTarget)) {
-        throw new Error(`Invalid root directory "${ROOT_DIRECTORY}" — resolves outside the cloned repository`)
+        throw rootDirError(`Invalid root directory "${ROOT_DIRECTORY}" — resolves outside the cloned repository`)
+    }
+    // Without this, install runs in a missing cwd and fails as "exited with code -2".
+    if (!fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
+        throw rootDirError(`Root directory "${ROOT_DIRECTORY}" does not exist in the repository on branch "${BRANCH}"`)
     }
 
     return resolved
 }
 
-module.exports = { writeNetrcIfNeeded, scrubNetrc, runClone, runCheckoutIfPinned, getCommitInfo, getBuildContextPath }
+module.exports = { writeNetrcIfNeeded, scrubNetrc, runClone, runCheckoutIfPinned, getCommitInfo, getBuildContextPath, targetPath }

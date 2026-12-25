@@ -3,6 +3,7 @@
 import { ExternalLink, LogOut, Trash2 } from "lucide-react";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/app/providers";
+import { ApiTokensSection } from "@/components/account/ApiTokensSection";
 import { SessionRow } from "@/components/dashboard/SessionRow";
 import { GithubIcon } from "@/components/icons";
 import { MascotSettingsSection } from "@/components/mascot/MascotSettingsSection";
@@ -44,6 +45,7 @@ function AccountPageContent() {
       <div className="flex flex-col">
         <GitTokenSection hasToken={user?.hasGitToken ?? false} onChanged={refreshUser} />
         <PasswordSection />
+        <ApiTokensSection />
         <MascotSettingsSection />
         <SessionsSection />
       </div>
@@ -144,7 +146,7 @@ function GitTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChanged
               <ExternalLink width={11} height={11} strokeWidth={1.75} aria-hidden />
               <span className="sr-only"> (opens in a new tab)</span>
             </a>{" "}
-            with read access to repository contents.
+            with read access to repository contents. Templates also need permission to create repositories.
           </>
         }
       />
@@ -318,8 +320,8 @@ function SessionsSection() {
       description={
         sessions ? (
           <>
-            <span className="tabular">{pluralize(sessions.length, "device")}</span> signed in. Revoke any you don&apos;t
-            recognise.
+            <span className="tabular">{pluralize(sessions.length, "device")}</span>{" "}
+            signed in. Revoke any you don&apos;t recognise.
           </>
         ) : (
           "Devices signed in to your account. Revoke any you don't recognise."

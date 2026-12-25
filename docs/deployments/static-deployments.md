@@ -52,6 +52,10 @@ for why builds get their own container instead of sharing a process):
 5. Publish RUNNING with the public URL + file count
 ```
 
+Steps 1 and 2 are skipped when there is nothing to run: a repository without a
+`package.json`, or one without a `build` script (see
+[framework detection](../framework-detection/README.md#repositories-without-a-packagejson-or-a-build-script)).
+
 Install and build run as two separate sequential steps (not one chained
 `&&`) specifically so a failure can be attributed to INSTALL vs BUILD —
 `Deployment.errorStep` exists precisely to answer "which step failed:

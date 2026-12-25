@@ -68,10 +68,5 @@ export function useProjects(): ProjectsContextValue {
   return ctx;
 }
 
-/** The live URL for a project, when its latest deployment is the one serving traffic. */
-export function getProductionUrl(project: ProjectWithLatestDeployment | undefined): string | null {
-  const latest = project?.latestDeployment;
-  if (!latest?.url) return null;
-  if (project?.activeDeploymentId === latest.id || latest.status === "RUNNING") return latest.url;
-  return null;
-}
+/** The live URL for a project, or null when nothing is serving. */
+export { productionUrlOf as getProductionUrl } from "./project-list";

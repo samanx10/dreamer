@@ -1,6 +1,8 @@
 import { prisma } from '../lib/prisma';
 import { redis } from '../lib/redis';
 import { logger } from '../lib/logger';
+import { sampleCount } from './latency-histogram';
+import { limitPaths, mergeDeltas, type MergedDeltas, type PathCounts } from './metric-delta';
 
 export const METRICS_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes — keep in sync with metrics-recorder.js
 
@@ -13,6 +15,10 @@ export const FLUSH_CONCURRENCY = 8;
 // large backlog (e.g. after the API was down for a while) doesn't become one
 // giant transaction that blocks Redis for everyone else.
 export const FLUSH_READ_BATCH_SIZE = 100;
+
+// The longest range the metrics page offers is 30 days; one more covers its edge.
+export const PATH_RETENTION_DAYS = 31;
+const PATH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 const COUNTER_SUFFIXES = ['requests', 'status:2xx', 'status:3xx', 'status:4xx', 'status:5xx', 'bytes', 'rt_sum', 'rt_max'] as const;
 
@@ -33,6 +39,7 @@ interface MemberReading extends ParsedMember {
   rtSum: number;
   rtMax: number;
   visitorCount: number;
+  deltas: MergedDeltas;
 }
 
 function parseMember(member: string): ParsedMember | null {
@@ -71,8 +78,8 @@ function isForeignKeyViolation(err: unknown): boolean {
 }
 
 /**
- * One MULTI per batch: GETDEL every counter and PFCOUNT the HLL, for every
- * member in the batch. Same atomic read-and-reset semantics the old
+ * One MULTI per batch: GETDEL every counter, PFCOUNT the HLL and take the
+ * proxies' delta entries, for every member in the batch. Same atomic read-and-reset semantics the old
  * per-member MULTI had, at 1 round trip per batch instead of 2 per member.
  */
 async function readBatch(batch: ParsedMember[]): Promise<MemberReading[]> {
@@ -80,15 +87,53 @@ async function readBatch(batch: ParsedMember[]): Promise<MemberReading[]> {
   for (const { base } of batch) {
     for (const suffix of COUNTER_SUFFIXES) multi.getdel(`${base}:${suffix}`);
     multi.pfcount(`${base}:visitors`);
+    multi.lrange(`${base}:deltas`, 0, -1);
+    multi.del(`${base}:deltas`);
   }
   const results = ((await multi.exec()) ?? []) as [Error | null, unknown][];
 
-  const perMember = COUNTER_SUFFIXES.length + 1;
+  const numbers = COUNTER_SUFFIXES.length + 1; // the counters, then PFCOUNT
+  const perMember = numbers + 2; // then LRANGE and DEL
   return batch.map((parsed, i) => {
-    const slice = results.slice(i * perMember, (i + 1) * perMember).map(([, v]) => Number(v) || 0);
-    const [requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax, visitorCount] = slice;
-    return { ...parsed, requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax, visitorCount };
+    const slice = results.slice(i * perMember, (i + 1) * perMember).map(([, v]) => v);
+    const [requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax, visitorCount] = slice.slice(0, numbers).map((v) => Number(v) || 0);
+    const entries = slice[numbers];
+    const deltas = mergeDeltas(Array.isArray(entries) ? (entries as string[]) : []);
+    return { ...parsed, requests, s2xx, s3xx, s4xx, s5xx, bytes, rtSum, rtMax, visitorCount, deltas };
   });
+}
+
+/** Adds the paths to the interval's rows, within MAX_PATHS_PER_INTERVAL. */
+async function writePaths(projectId: string, intervalStart: Date, paths: ReadonlyMap<string, PathCounts>): Promise<void> {
+  const stored = await prisma.projectPathMetric.findMany({ where: { projectId, intervalStart }, select: { path: true } });
+  const rows = [...limitPaths(paths, new Set(stored.map((row) => row.path)))];
+  await prisma.$executeRaw`
+    INSERT INTO "ProjectPathMetric" ("projectId", "intervalStart", "path", "requestCount", "status4xx", "status5xx")
+    SELECT ${projectId}::uuid, ${intervalStart}, * FROM unnest(
+      ${rows.map(([path]) => path)}::text[],
+      ${rows.map(([, counts]) => counts[0])}::int[],
+      ${rows.map(([, counts]) => counts[1])}::int[],
+      ${rows.map(([, counts]) => counts[2])}::int[]
+    )
+    ON CONFLICT ("projectId", "intervalStart", "path") DO UPDATE SET
+      "requestCount" = "ProjectPathMetric"."requestCount" + EXCLUDED."requestCount",
+      "status4xx" = "ProjectPathMetric"."status4xx" + EXCLUDED."status4xx",
+      "status5xx" = "ProjectPathMetric"."status5xx" + EXCLUDED."status5xx"
+  `;
+}
+
+let lastPathCleanupAt = 0;
+
+/** Deletes path rows no range can show any more, about once an hour. */
+async function deleteExpiredPaths(now: number): Promise<void> {
+  if (now - lastPathCleanupAt < PATH_CLEANUP_INTERVAL_MS) return;
+  lastPathCleanupAt = now;
+  try {
+    const before = new Date(now - PATH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    await prisma.projectPathMetric.deleteMany({ where: { intervalStart: { lt: before } } });
+  } catch (err) {
+    logger.error('Failed to delete expired path metrics', { err });
+  }
 }
 
 async function writeReading(r: MemberReading): Promise<void> {
@@ -120,18 +165,28 @@ async function writeReading(r: MemberReading): Promise<void> {
       status5xx: { increment: r.s5xx },
       bytesTransferred: { increment: BigInt(r.bytes) },
       responseTimeSumMs: { increment: BigInt(r.rtSum) },
-      // responseTimeMaxMs: reconciled by the GREATEST() update below — a
-      // later flush's max can be lower than an earlier one's.
+      // responseTimeMaxMs and latencyHistogram: merged in SQL below. A later
+      // flush's max can be lower than an earlier one's, and histograms add
+      // up bucket by bucket.
     },
   });
 
-  if (r.rtMax > 0) {
+  const { histogram, paths } = r.deltas;
+  if (r.rtMax > 0 || sampleCount(histogram) > 0) {
+    // No samples (an older proxy): leave the histogram as it is, empty
+    // meaning "not measured", rather than writing a row of zeros.
+    const added = sampleCount(histogram) > 0 ? histogram : [];
     await prisma.$executeRaw`
       UPDATE "ProjectMetricInterval"
-      SET "responseTimeMaxMs" = GREATEST("responseTimeMaxMs", ${r.rtMax})
+      SET "responseTimeMaxMs" = GREATEST("responseTimeMaxMs", ${r.rtMax}),
+          "latencyHistogram" = COALESCE((
+            SELECT array_agg(COALESCE(stored, 0) + COALESCE(added, 0) ORDER BY bucket)
+            FROM unnest("latencyHistogram", ${added}::int[]) WITH ORDINALITY AS merged(stored, added, bucket)
+          ), ARRAY[]::int[])
       WHERE "projectId" = ${r.projectId}::uuid AND "intervalStart" = ${intervalStart}
     `;
   }
+  if (paths.size > 0) await writePaths(r.projectId, intervalStart, paths);
 }
 
 /**
@@ -142,10 +197,11 @@ async function writeReading(r: MemberReading): Promise<void> {
  *   metrics:active-intervals                           Set<"{projectId}:{intervalStart}">
  *   metrics:{projectId}:{intervalStart}:requests        INCR counter
  *   metrics:{projectId}:{intervalStart}:visitors        PFADD HyperLogLog (approx unique client IPs)
- *   metrics:{projectId}:{intervalStart}:status:2xx..5xx INCR counters
- *   metrics:{projectId}:{intervalStart}:bytes           INCRBY (response Content-Length)
+ *   metrics:{projectId}:{intervalStart}:status:2xx..5xx INCRBY counters
+ *   metrics:{projectId}:{intervalStart}:bytes           INCRBY (response body bytes)
  *   metrics:{projectId}:{intervalStart}:rt_sum          INCRBY (response time ms, summed)
  *   metrics:{projectId}:{intervalStart}:rt_max          plain SET, replaced when a slower request is seen
+ *   metrics:{projectId}:{intervalStart}:deltas          RPUSH, one JSON entry per proxy flush (latency histogram, top paths; see metric-delta.ts)
  *
  * `intervalStart` is the epoch-ms start of the 5-minute window, so splitting
  * a member on its LAST ':' is unambiguous.
@@ -163,6 +219,8 @@ async function writeReading(r: MemberReading): Promise<void> {
  * Run on an interval from src/index.ts.
  */
 export async function flushMetrics(now: number = Date.now()): Promise<void> {
+  await deleteExpiredPaths(now);
+
   const members = await redis.smembers('metrics:active-intervals');
   if (members.length === 0) return;
 
@@ -213,7 +271,7 @@ export async function flushMetrics(now: number = Date.now()): Promise<void> {
         cleanup.srem('metrics:active-intervals', m.member);
       }
       for (const m of orphaned) {
-        cleanup.del(`${m.base}:visitors`, ...COUNTER_SUFFIXES.map((suffix) => `${m.base}:${suffix}`));
+        cleanup.del(`${m.base}:visitors`, `${m.base}:deltas`, ...COUNTER_SUFFIXES.map((suffix) => `${m.base}:${suffix}`));
         cleanup.srem('metrics:active-intervals', m.member);
       }
       await cleanup.exec();

@@ -4,6 +4,8 @@ import { projectDeploymentsRouter } from '../deployments';
 import { projectEnvVariablesRouter } from '../env-variables';
 import { projectMetricsRouter } from '../metrics';
 import { projectCustomDomainsRouter } from '../domains';
+import { projectNotificationsRouter } from '../notifications';
+import { projectRuntimeLogsRouter } from '../runtime-logs';
 import {
   createProjectHandler,
   deleteProjectHandler,
@@ -30,3 +32,5 @@ projectsRouter.use('/:projectId/deployments', projectDeploymentsRouter);
 projectsRouter.use('/:projectId/env-variables', projectEnvVariablesRouter);
 projectsRouter.use('/:projectId/metrics', projectMetricsRouter);
 projectsRouter.use('/:projectId/domains', projectCustomDomainsRouter);
+projectsRouter.use('/:projectId/notifications', projectNotificationsRouter);
+projectsRouter.use('/:projectId/runtime-logs', projectRuntimeLogsRouter);

@@ -1,7 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { verifyAccessToken } from './auth.tokens';
-import { UnauthorizedError } from '../lib/errors';
+import { looksLikeApiToken } from '../api-tokens/api-token.format';
+import { ForbiddenError, UnauthorizedError } from '../lib/errors';
 
 /**
  * Protects a route — requires a valid `Authorization: Bearer <accessToken>` header.
@@ -20,6 +21,12 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 
   const token = header.slice('Bearer '.length);
+
+  // Sessions only. Routes open to API tokens are listed in
+  // api-tokens/token-api.routes.ts and never get here with one.
+  if (looksLikeApiToken(token)) {
+    return next(new ForbiddenError('API tokens cannot use this endpoint. Sign in to the dashboard instead.', 'API_TOKEN_NOT_ALLOWED'));
+  }
 
   try {
     const payload = verifyAccessToken(token);

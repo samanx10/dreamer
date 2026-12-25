@@ -4,7 +4,7 @@ import { Fragment } from "react";
 import { Mascot } from "@/components/mascot/Mascot";
 import { StatusLight } from "@/components/ui/StatusPill";
 import type { DeploymentStatus, StateTransition } from "@/lib/dashboard-types";
-import { getDeploymentStatusMeta, isDeploymentInProgress } from "@/lib/deployment-status";
+import { getDeploymentStatusMeta, isDeploymentInProgress, STUCK_META, stuckQueuedForMs } from "@/lib/deployment-status";
 import { formatAbsoluteTime, formatDuration } from "@/lib/format";
 import type { StateId } from "@/lib/mascot/engine/states";
 import { useRider } from "@/lib/mascot/riders";
@@ -37,6 +37,11 @@ function toSteps(transitions: StateTransition[]): Step[] {
   return steps;
 }
 
+/** Reasons are stored with raw deployment ids ("Replaced by deployment 2851f6d4-…") and the API's spelling of canceled. */
+function readableReason(reason: string): string {
+  return reason.replace(/\bdeployment [0-9a-f]{8}-[0-9a-f-]{27}\b/gi, "another deployment").replace(/\bCancelled\b/g, "Canceled");
+}
+
 /** What the rider does at each running step: waits, builds the container, ships it. */
 const RIDER: Partial<Record<DeploymentStatus, StateId>> = {
   QUEUED: "thinking",
@@ -65,7 +70,9 @@ export function StateTimeline({
   const last = steps[steps.length - 1];
   const running = last ? isDeploymentInProgress(last.status) : false;
   const now = useNow(running);
-  const rider = riderId && running && last ? RIDER[last.status] : undefined;
+  // Nothing is working on a stuck deployment, so Oppy doesn't pretend to.
+  const stuck = last ? stuckQueuedForMs(last.status, last.at, now) !== null : false;
+  const rider = riderId && running && last && !stuck ? RIDER[last.status] : undefined;
   useRider(riderId, Boolean(rider));
 
   if (steps.length === 0) {
@@ -77,7 +84,7 @@ export function StateTimeline({
       {steps.map((step, i) => {
         const next = steps[i + 1];
         const isLast = !next;
-        const meta = getDeploymentStatusMeta(step.status, isLast ? isCurrent : true);
+        const meta = isLast && stuck ? STUCK_META : getDeploymentStatusMeta(step.status, isLast ? isCurrent : true);
         const start = new Date(step.at).getTime();
         const durationMs = next ? new Date(next.at).getTime() - start : running ? now - start : null;
 
@@ -103,7 +110,7 @@ export function StateTimeline({
                 {timeFormat.format(new Date(step.at))}
               </time>
               {next && durationMs !== null && <span className="sr-only">took {formatDuration(durationMs)}</span>}
-              {isLast && step.reason && <span className="max-w-xs pl-4 text-caption text-text-muted">{step.reason}</span>}
+              {isLast && step.reason && <span className="max-w-xs pl-4 text-caption text-text-muted">{readableReason(step.reason)}</span>}
             </li>
             {next && (
               <li aria-hidden className="flex min-w-20 flex-1 flex-col items-center gap-1 px-3">

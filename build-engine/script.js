@@ -6,7 +6,9 @@ const mime = require('mime-types')
 const { runPool } = require('./run-pool')
 const { resolveOutputPrefix, objectKeyFor, cacheControlFor } = require('./output-layout')
 const { publishLog, publishStatus, publishCommitInfo, publishImageReady, publisher } = require('./redis')
-const { writeNetrcIfNeeded, scrubNetrc, runClone, runCheckoutIfPinned, getCommitInfo, getBuildContextPath } = require('./clone-repo')
+const { writeNetrcIfNeeded, scrubNetrc, runClone, runCheckoutIfPinned, getCommitInfo, getBuildContextPath, targetPath } = require('./clone-repo')
+const { planStaticBuild, listOutputFiles, DEFAULT_INSTALL, DEFAULT_BUILD } = require('./build-plan')
+const { deploymentUrl } = require('./deployment-url')
 const { resolveDockerfile } = require('./dockerfile-resolver')
 const { runLocalDockerBuild } = require('./docker-build')
 
@@ -29,13 +31,14 @@ const BRANCH = process.env.BRANCH || 'main'
 const S3_BUCKET = process.env.S3_BUCKET || 'dreamer-outputs'
 // Uploads in flight at once during the S3 phase; env override clamped to 1-32.
 const UPLOAD_CONCURRENCY = Math.min(32, Math.max(1, parseInt(process.env.UPLOAD_CONCURRENCY, 10) || 8))
-const BASE_DOMAIN = process.env.BASE_DOMAIN
 
-// Project build config from the Project row; defaults keep pre-existing
-// projects building identically.
-const INSTALL_COMMAND = (process.env.INSTALL_COMMAND || 'npm ci --legacy-peer-deps').replace(/^["']|["']$/g, '')
-const BUILD_COMMAND = (process.env.BUILD_COMMAND || 'npm run build').replace(/^["']|["']$/g, '')
-const OUTPUT_DIRECTORY = (process.env.OUTPUT_DIRECTORY || 'dist').replace(/^["']|["']$/g, '')
+// Project build config from the Project row. Empty means "not configured":
+// build-plan.js then picks the default, which depends on whether the
+// repository has a package.json.
+const setting = (name) => (process.env[name] || '').replace(/^["']|["']$/g, '').trim()
+const INSTALL_COMMAND = setting('INSTALL_COMMAND')
+const BUILD_COMMAND = setting('BUILD_COMMAND')
+const OUTPUT_DIRECTORY = setting('OUTPUT_DIRECTORY')
 
 // DEPLOYMENT_TYPE decides which pipeline init() takes after the preamble.
 const DEPLOYMENT_TYPE = process.env.DEPLOYMENT_TYPE || 'STATIC'
@@ -92,38 +95,58 @@ function runShellCommand(command, cwd) {
 }
 
 async function runStaticBuild(buildContextPath) {
-    publishLog(`Installing dependencies: ${INSTALL_COMMAND}`, 'SYSTEM', 'platform')
-    try {
-        await runShellCommand(INSTALL_COMMAND, buildContextPath)
-    } catch (installError) {
-        installError.step = 'install'
-        throw installError
+    const plan = planStaticBuild({
+        installCommand: INSTALL_COMMAND,
+        buildCommand: BUILD_COMMAND,
+        outputDirectory: OUTPUT_DIRECTORY,
+        contextPath: buildContextPath,
+        repoRoot: targetPath,
+    })
+
+    if (plan.install) {
+        publishLog(`Installing dependencies: ${plan.install}`, 'SYSTEM', 'platform')
+        try {
+            await runShellCommand(plan.install, buildContextPath)
+        } catch (installError) {
+            installError.step = 'install'
+            installError.errorCode = 'INSTALL_FAILED'
+            throw installError
+        }
+    } else {
+        publishLog('No package.json found, nothing to install', 'SYSTEM', 'platform')
     }
 
-    publishLog(`Building: ${BUILD_COMMAND}`, 'SYSTEM', 'platform')
-    try {
-        await runShellCommand(BUILD_COMMAND, buildContextPath)
-    } catch (buildError) {
-        buildError.step = 'build'
-        throw buildError
+    if (plan.build) {
+        publishLog(`Building: ${plan.build}`, 'SYSTEM', 'platform')
+        try {
+            await runShellCommand(plan.build, buildContextPath)
+        } catch (buildError) {
+            buildError.step = 'build'
+            throw buildError
+        }
+
+        console.log('Build Complete')
+        publishLog('Build complete', 'SYSTEM')
+    } else {
+        publishLog('No build command, deploying the files as they are', 'SYSTEM', 'platform')
     }
 
-    console.log('Build Complete')
-    publishLog('Build complete', 'SYSTEM')
-
-    const distFolderPath = path.join(buildContextPath, OUTPUT_DIRECTORY)
+    const distFolderPath = path.join(buildContextPath, plan.output)
 
     if (!fs.existsSync(distFolderPath)) {
         const notFoundError = new Error(
-            `Build finished but expected output directory "${OUTPUT_DIRECTORY}" was not found at ${distFolderPath} — ` +
-            `check that the project's Output Directory setting matches what "${BUILD_COMMAND}" actually produces`
+            `Build finished but expected output directory "${plan.output}" was not found at ${distFolderPath} — ` +
+            (plan.build
+                ? `check that the project's Output Directory setting matches what "${plan.build}" actually produces`
+                : `there is no build command, so the repository itself must contain it`)
         )
         notFoundError.step = 'build'
+        notFoundError.errorCode = 'OUTPUT_DIR_NOT_FOUND'
         throw notFoundError
     }
 
     publishStatus('UPLOADING')
-    publishLog('Starting upload to S3', 'SYSTEM', 'platform')
+    publishLog('Starting upload to storage', 'SYSTEM', 'platform')
 
     // One immutable folder per deployment (output-layout.js); a bad prefix fails before any upload.
     let outputPrefix
@@ -136,12 +159,8 @@ async function runStaticBuild(buildContextPath) {
     }
     publishLog(`Uploading to ${outputPrefix}`, 'SYSTEM', 'platform')
 
-    const distFolderContents = fs.readdirSync(distFolderPath, { recursive: true })
     let uploadedCount = 0
-
-    const filesToUpload = distFolderContents.filter(
-        (file) => !fs.lstatSync(path.join(distFolderPath, file)).isDirectory()
-    )
+    const filesToUpload = listOutputFiles(distFolderPath)
 
     // Bounded-concurrency upload; first failure stops new uploads and throws.
     try {
@@ -171,7 +190,7 @@ async function runStaticBuild(buildContextPath) {
         throw uploadError
     }
 
-    const url = `https://${PROJECT_SLUG}.${BASE_DOMAIN}`
+    const url = deploymentUrl(PROJECT_SLUG)
     publishLog(`Done — ${uploadedCount} files uploaded`, 'SYSTEM')
     publishStatus('RUNNING', { url, uploadedFileCount: uploadedCount })
 }
@@ -187,8 +206,8 @@ async function runDynamicBuild(buildContextPath) {
     try {
         dockerfilePath = resolveDockerfile(buildContextPath, {
             framework: FRAMEWORK,
-            installCommand: INSTALL_COMMAND,
-            buildCommand: BUILD_COMMAND,
+            installCommand: INSTALL_COMMAND || DEFAULT_INSTALL,
+            buildCommand: BUILD_COMMAND || DEFAULT_BUILD,
             // Names only — values travel separately as --build-args, never
             // into the Dockerfile text.
             userEnvVarNames: USER_ENV_VARS.map((v) => v.name),
@@ -211,13 +230,14 @@ async function runDynamicBuild(buildContextPath) {
         await runLocalDockerBuild({ dockerfilePath, contextPath: buildContextPath, destination, buildArgs: USER_ENV_VARS })
     } catch (buildError) {
         buildError.step = 'build'
+        buildError.errorCode = 'IMAGE_BUILD_FAILED'
         throw buildError
     }
 
     console.log('Image build complete')
     publishLog('Image built', 'SYSTEM')
 
-    const url = `https://${PROJECT_SLUG}.${BASE_DOMAIN}`
+    const url = deploymentUrl(PROJECT_SLUG)
     publishImageReady({ imageUri: destination, imageSizeBytes: null, url })
 }
 
@@ -256,10 +276,11 @@ async function init() {
     } catch (error) {
         console.error('Fatal execution error:', error.message)
         publishLog(`Fatal error: ${error.message}`, 'ERROR', 'platform')
-        // errorStep/errorCode reflect the phase that failed (clone-repo.js
-        // tags CLONE_FAILED, the upload tags S3_UPLOAD_FAILED); anything else
-        // falls back to 'build' / BUILD_FAILED. `errorCode`, not Node's own
-        // `error.code` (system codes like ENOENT).
+        // errorStep/errorCode reflect the phase that failed: clone, install,
+        // a missing output or root directory, the image build and the upload
+        // each tag their own error. Anything else falls back to 'build' /
+        // BUILD_FAILED. `errorCode`, not Node's own `error.code` (system
+        // codes like ENOENT).
         publishStatus('FAILED', {
             errorMessage: error.message,
             errorCode: error.errorCode || 'BUILD_FAILED',

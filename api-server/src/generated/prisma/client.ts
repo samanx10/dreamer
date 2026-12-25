@@ -52,6 +52,11 @@ export type User = Prisma.UserModel
  */
 export type UserSession = Prisma.UserSessionModel
 /**
+ * Model ApiToken
+ * Personal access token for the CLI and the public API (src/api-tokens/).
+ */
+export type ApiToken = Prisma.ApiTokenModel
+/**
  * Model Project
  * 
  */
@@ -97,7 +102,40 @@ export type WebhookDelivery = Prisma.WebhookDeliveryModel
  */
 export type ProjectMetricInterval = Prisma.ProjectMetricIntervalModel
 /**
+ * Model ProjectPathMetric
+ * 
+ */
+export type ProjectPathMetric = Prisma.ProjectPathMetricModel
+/**
  * Model AuditLog
  * 
  */
 export type AuditLog = Prisma.AuditLogModel
+/**
+ * Model NotificationChannel
+ * Where a project's notifications go.
+ */
+export type NotificationChannel = Prisma.NotificationChannelModel
+/**
+ * Model NotificationEvent
+ * Transactional outbox. The row is written inside the transaction that changes
+ * the deployment's status (deployment-state.ts), so an event exists exactly
+ * when the change does. notifications/dispatch.ts fans it out once.
+ */
+export type NotificationEvent = Prisma.NotificationEventModel
+/**
+ * Model NotificationDelivery
+ * One event going to one channel. Its id is the X-Dreamer-Delivery header and
+ * stays the same across retries and redeliveries.
+ */
+export type NotificationDelivery = Prisma.NotificationDeliveryModel
+/**
+ * Model NotificationDeliveryAttempt
+ * 
+ */
+export type NotificationDeliveryAttempt = Prisma.NotificationDeliveryAttemptModel
+/**
+ * Model Notification
+ * The bell. One row per event and user, whatever channels the project has.
+ */
+export type Notification = Prisma.NotificationModel

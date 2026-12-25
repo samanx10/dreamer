@@ -2,6 +2,7 @@ pub mod db;
 pub mod invalidation;
 pub mod metrics;
 pub mod proxy;
+pub mod request_metrics;
 pub mod routing;
 pub mod spa;
 pub mod upstream;

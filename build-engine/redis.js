@@ -1,3 +1,4 @@
+const { randomBytes } = require('crypto')
 const Redis = require('ioredis')
 
 const publisher = new Redis(process.env.REDIS_URL || 'redis://localhost:6379')
@@ -16,8 +17,16 @@ const CHANNEL = `deployment:${process.env.DEPLOYMENT_ID}`
 const STREAM_KEY = 'deployment-events-stream'
 const STREAM_MAXLEN = 100000
 
+// Every api-server process subscribed to CHANNEL receives, and stores, every
+// line. `lineId` (unique per line, across restarts of this container) lets
+// the database keep one copy; `seq` gives the line the same position whichever
+// process stores it. All log lines of a build come from this one process.
+const RUN_ID = randomBytes(6).toString('hex')
+let lineCount = 0
+
 function publishLog(message, level = 'INFO', source = 'build') {
-    publisher.publish(CHANNEL, JSON.stringify({ type: 'log', level, message, source }))
+    const seq = ++lineCount
+    publisher.publish(CHANNEL, JSON.stringify({ type: 'log', level, message, source, lineId: `${RUN_ID}-${seq}`, seq }))
 }
 
 // Commands run in order on one connection, so the last entry is flushed

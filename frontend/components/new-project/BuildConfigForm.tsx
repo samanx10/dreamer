@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { detectBuildConfig, listFrameworkPresets, describeApiError } from "@/lib/dashboard-api";
 import type { DetectedBuildConfig, FrameworkPresetId, PublicFrameworkPreset } from "@/lib/dashboard-types";
 import { Button } from "@/components/ui/Button";
@@ -10,10 +10,10 @@ import { Card } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
-import { focusRingInset } from "@/components/ui/styles";
 import { Switch } from "@/components/ui/Switch";
+import { useOppy } from "@/components/mascot/mascot-context";
 import { slugPreview } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { BuildPreview } from "./BuildPreview";
 import { NewProjectShell, ProjectSummaryCard, type ProjectSummary } from "./NewProjectShell";
 
 export interface BuildConfigValues {
@@ -122,6 +122,7 @@ export function BuildConfigForm({
   const [outputValue, setOutputValue] = useState("");
 
   const hasLoaded = useRef(false);
+  const { play } = useOppy();
 
   useEffect(() => {
     if (hasLoaded.current) return;
@@ -132,6 +133,7 @@ export function BuildConfigForm({
         setPresets(fetchedPresets);
         setDetected(detectedConfig);
         setSelectedPresetId(detectedConfig.framework.id);
+        if (detectedConfig.matchedOn) play("wink");
       })
       .catch((err) => setError(describeApiError(err, "Failed to detect project configuration")))
       .finally(() => setLoading(false));
@@ -166,14 +168,18 @@ export function BuildConfigForm({
   const showUnsupportedWarning =
     detected && selectedPresetId === detected.framework.id && detected.framework.requiresUnsupportedRuntime;
 
+  // Shown in the preview and saved on the project: one object, so they can't differ.
+  const build = {
+    installCommand: installOverride ? installValue.trim() : defaults.installCommand,
+    buildCommand: buildOverride ? buildValue.trim() : defaults.buildCommand,
+    outputDirectory: outputOverride ? outputValue.trim() : defaults.outputDirectory,
+  };
+
   function handleContinue() {
-    onContinue({
-      projectName: projectName.trim(),
-      frameworkPresetId: selectedPresetId,
-      installCommand: installOverride ? installValue : defaults.installCommand,
-      buildCommand: buildOverride ? buildValue : defaults.buildCommand,
-      outputDirectory: outputOverride ? outputValue : defaults.outputDirectory,
-    }, selectedPreset?.label ?? selectedPresetId);
+    onContinue(
+      { projectName: projectName.trim(), frameworkPresetId: selectedPresetId, ...build },
+      selectedPreset?.label ?? selectedPresetId,
+    );
   }
 
   const back = (
@@ -214,7 +220,6 @@ export function BuildConfigForm({
   }
 
   const slug = slugPreview(projectName);
-  const isNext = selectedPresetId === "nextjs-ssr" || selectedPresetId === "nextjs-static";
 
   return (
     <NewProjectShell
@@ -293,7 +298,7 @@ export function BuildConfigForm({
         )}
       </Field>
 
-      {isNext && (
+      {selectedPresetId === "nextjs-ssr" && (
         <Callout tone="info" title="Use standalone output">
           Set <code className="font-mono text-text">output: &apos;standalone&apos;</code> in{" "}
           <code className="font-mono text-text">next.config.ts</code> before deploying.
@@ -308,30 +313,29 @@ export function BuildConfigForm({
       )}
 
       <Card className="overflow-hidden">
-        <button
-          type="button"
-          aria-expanded={settingsExpanded}
-          aria-controls="build-output-settings"
-          onClick={() => setSettingsExpanded((v) => !v)}
-          className={cn(
-            "flex w-full items-center gap-2 px-4 py-3 text-left text-body-strong text-text transition-colors duration-instant hover:bg-surface-hover",
-            focusRingInset,
-          )}
-        >
-          <ChevronRight
-            width={16}
-            height={16}
-            strokeWidth={1.75}
-            aria-hidden
-            className={cn("shrink-0 text-text-subtle transition-transform duration-fast", settingsExpanded && "rotate-90")}
-          />
-          Build and output settings
-          {!settingsExpanded && (
-            <span className="ml-auto truncate font-mono text-caption font-normal text-text-subtle">
-              {defaults.buildCommand || "No build"} · {defaults.outputDirectory || "."}
-            </span>
-          )}
-        </button>
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <h2 className="text-body-strong text-text">Build settings</h2>
+          <Button
+            size="sm"
+            aria-expanded={settingsExpanded}
+            aria-controls="build-output-settings"
+            onClick={() => setSettingsExpanded((v) => !v)}
+          >
+            {settingsExpanded ? "Done" : "Change"}
+          </Button>
+        </div>
+
+        {!settingsExpanded && (
+          <div className="border-t border-border px-4 py-4">
+            <BuildPreview
+              values={{
+                framework: selectedPreset?.label ?? selectedPresetId,
+                detectedVia: selectedPresetId === detected?.framework.id ? detected.matchedOn : null,
+                ...build,
+              }}
+            />
+          </div>
+        )}
 
         {settingsExpanded && (
           <div id="build-output-settings" className="flex flex-col gap-4 border-t border-border px-4 py-4">

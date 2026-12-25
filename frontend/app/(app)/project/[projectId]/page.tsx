@@ -4,9 +4,13 @@ import { ArrowRight, ExternalLink, GitBranch, Rocket } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BuildSummary, Fact } from "@/components/dashboard/BuildSummaryCard";
+import { DeploymentMenu } from "@/components/dashboard/DeploymentMenu";
 import { DeploymentRow, DeploymentRowSkeleton } from "@/components/dashboard/DeploymentRow";
 import { firstLine, frameworkLabel, shortHash, stripProtocol } from "@/components/dashboard/deployment-display";
+import { RequestsSparkline } from "@/components/dashboard/RequestsSparkline";
+import { previousInstantTarget, RollbackButton } from "@/components/dashboard/RollbackButton";
 import { GithubIcon } from "@/components/icons";
+import { Mascot } from "@/components/mascot/Mascot";
 import { ButtonLink } from "@/components/ui/Button";
 import { ErrorCallout } from "@/components/ui/Callout";
 import { Card } from "@/components/ui/Card";
@@ -29,6 +33,8 @@ interface OverviewData {
   recent: Deployment[];
   /** The deployment serving traffic, fetched separately when it is older than the recent list. */
   active: Deployment | null;
+  /** Where Roll back goes: the newest older deployment that needs no rebuild. */
+  rollbackTarget: Deployment | null;
 }
 
 async function loadOverview(project: Project): Promise<OverviewData> {
@@ -37,7 +43,13 @@ async function loadOverview(project: Project): Promise<OverviewData> {
   if (!active && project.activeDeploymentId) {
     active = await getDeployment(project.activeDeploymentId).catch(() => null);
   }
-  return { recent: deployments, active };
+  let rollbackTarget = active && previousInstantTarget(deployments, active);
+  if (active && !rollbackTarget) {
+    // Older than the recent list, e.g. after a run of failed builds.
+    const older = await listDeployments(project.id, { status: "READY", dateTo: active.createdAt, limit: 10 }).catch(() => null);
+    rollbackTarget = older && previousInstantTarget(older.deployments, active);
+  }
+  return { recent: deployments, active, rollbackTarget };
 }
 
 const linkClasses = cn("inline-flex min-w-0 items-center gap-1 rounded-chip hover:underline", focusRing);
@@ -54,9 +66,10 @@ function SectionHeader({ id, title, aside }: { id: string; title: string; aside?
 }
 
 export default function ProjectOverviewPage() {
-  const { project } = useProject();
+  const { project, refreshProject } = useProject();
   const { findProject } = useProjects();
-  const deploymentCount = findProject(project.id)?.deploymentCount;
+  const listed = findProject(project.id);
+  const deploymentCount = listed?.deploymentCount;
 
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -90,6 +103,11 @@ export default function ProjectOverviewPage() {
     }
   }, [project]);
 
+  /** After a row action. The refreshed project reloads the list through the effect above. */
+  const reload = useCallback(() => {
+    refreshProject().catch(() => retry());
+  }, [refreshProject, retry]);
+
   const deploymentsHref = `/project/${project.id}/deployments`;
 
   return (
@@ -102,6 +120,7 @@ export default function ProjectOverviewPage() {
         ) : data.recent.length === 0 ? (
           <EmptyState
             icon={Rocket}
+            art={<Mascot frozen state="egg" size={56} className="-mb-2" />}
             title="No deployments yet"
             description={`Push to ${project.defaultBranch} or press Deploy above to create the first one.`}
           />
@@ -113,9 +132,13 @@ export default function ProjectOverviewPage() {
                 title="Active deployment"
                 aside={
                   data.active && (
-                    <ButtonLink href={`${deploymentsHref}/${data.active.id}`} variant="ghost" size="sm" iconRight={ArrowRight}>
-                      View logs
-                    </ButtonLink>
+                    <span className="flex items-center gap-2">
+                      <ButtonLink href={`${deploymentsHref}/${data.active.id}`} variant="ghost" size="sm" iconRight={ArrowRight}>
+                        <span className="max-sm:hidden">View logs</span>
+                        <span className="sm:hidden">Logs</span>
+                      </ButtonLink>
+                      <RollbackButton target={data.rollbackTarget} onRolledBack={reload} />
+                    </span>
                   )
                 }
               />
@@ -140,8 +163,16 @@ export default function ProjectOverviewPage() {
               />
               <ul className="divide-y divide-border overflow-hidden rounded-card border border-border">
                 {data.recent.map((deployment) => (
-                  <li key={deployment.id} className="animate-in">
+                  <li key={deployment.id} className="relative animate-in">
                     <DeploymentRow projectId={project.id} deployment={deployment} activeDeploymentId={project.activeDeploymentId} />
+                    <div className="absolute top-1/2 right-2 -translate-y-1/2">
+                      <DeploymentMenu
+                        projectId={project.id}
+                        deployment={deployment}
+                        isCurrent={deployment.id === project.activeDeploymentId}
+                        onChanged={reload}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -150,7 +181,7 @@ export default function ProjectOverviewPage() {
         )}
       </div>
 
-      <ProjectDetails project={project} deploymentCount={deploymentCount} />
+      <ProjectDetails project={project} deploymentCount={deploymentCount} requests24h={listed?.requests24h} />
     </div>
   );
 }
@@ -192,6 +223,7 @@ function ActiveDeployment({ deployment }: { deployment: Deployment }) {
                 <CopyButton value={deployment.commitHash} label="Copy commit hash" />
               </span>
             )}
+            {deployment.commitAuthor && <span className="max-w-20 shrink-0 truncate text-caption sm:max-w-40 text-text-subtle">by {deployment.commitAuthor}</span>}
           </span>
         </Fact>
         <Fact label="Branch">
@@ -242,7 +274,15 @@ function autoDeployState(project: Project): { label: string; hint?: string } {
   return { label: `On push to ${project.defaultBranch}`, hint: "Once push-to-deploy is on for this server" };
 }
 
-function ProjectDetails({ project, deploymentCount }: { project: Project; deploymentCount: number | undefined }) {
+function ProjectDetails({
+  project,
+  deploymentCount,
+  requests24h,
+}: {
+  project: Project;
+  deploymentCount: number | undefined;
+  requests24h: number[] | null | undefined;
+}) {
   const autoDeploy = autoDeployState(project);
   const framework = frameworkLabel(project.detectedFramework);
 
@@ -250,6 +290,13 @@ function ProjectDetails({ project, deploymentCount }: { project: Project; deploy
     <aside aria-labelledby="details-heading" className="flex min-w-0 flex-col gap-3 border-t border-border pt-8 lg:border-t-0 lg:pt-0">
       <SectionHeader id="details-heading" title="Project" />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-1">
+        {requests24h && (
+          <Fact label="Traffic" className="col-span-2 lg:col-span-1">
+            <Link href={`/project/${project.id}/metrics`} className={cn("block rounded-chip", focusRing)}>
+              <RequestsSparkline hours={requests24h} />
+            </Link>
+          </Fact>
+        )}
         <Fact label="Repository">
           <a href={project.repoUrl} target="_blank" rel="noreferrer" className={cn(linkClasses, "max-w-full text-text")}>
             <GithubIcon className="size-3.5 shrink-0 text-text-subtle" />

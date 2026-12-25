@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node metrics-recorder.test.js",
-    "test:spa": "node --test spa-rewrite.test.js proxy-upstream.test.js route-resolver.test.js upstream-agents.test.js db-pool.test.js static-target.test.js route-invalidation.test.js",
+    "test:spa": "node --test spa-rewrite.test.js proxy-upstream.test.js route-resolver.test.js upstream-agents.test.js db-pool.test.js static-target.test.js route-invalidation.test.js request-metrics.test.js response-metrics.test.js",
     "dev": "nodemon index.js"
   },
   "dependencies": {

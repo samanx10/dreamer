@@ -14,7 +14,10 @@
     "worker:dev": "tsx watch src/workers/build.worker.ts",
     "webhook-worker": "tsx src/webhooks/webhook.worker.ts",
     "webhook-worker:dev": "tsx watch src/webhooks/webhook.worker.ts",
+    "notification-worker": "tsx src/notifications/notification.worker.ts",
     "typecheck": "tsc --noEmit",
+    "api-reference": "tsx scripts/generate-api-reference.ts",
+    "api-reference:check": "tsx scripts/generate-api-reference.ts --check",
     "db:execute": "prisma db execute --file prisma/unsupported.sql"
   },
   "dependencies": {
@@ -34,7 +37,6 @@
     "pg": "^8.21.0",
     "random-word-slugs": "^0.1.7",
     "rate-limit-redis": "^6.0.2",
-    "resend": "^6.18.1",
     "socket.io": "^4.8.3",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3",

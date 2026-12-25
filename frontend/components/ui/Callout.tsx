@@ -28,6 +28,8 @@ export interface CalloutProps {
   requestId?: string;
   /** Extra action(s) next to Retry. */
   action?: ReactNode;
+  /** A small still Oppy at the right edge, hidden on phones. */
+  art?: ReactNode;
   className?: string;
 }
 
@@ -41,6 +43,7 @@ export function Callout({
   retrying,
   requestId,
   action,
+  art,
   className,
 }: CalloutProps) {
   const { box, icon, Icon } = TONES[tone];
@@ -62,7 +65,7 @@ export function Callout({
           </p>
         )}
         {hasActions && (
-          <div className="mt-1 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             {onRetry && (
               <Button size="sm" icon={RotateCw} loading={retrying} onClick={onRetry}>
                 {retryLabel}
@@ -72,6 +75,7 @@ export function Callout({
           </div>
         )}
       </div>
+      {art && <div className="shrink-0 max-sm:hidden">{art}</div>}
     </div>
   );
 }

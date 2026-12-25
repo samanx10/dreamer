@@ -1,4 +1,5 @@
 const Redis = require('ioredis')
+const { latencyBucket, normalizePath } = require('./request-metrics')
 
 // Separate connection from deployment-lookup.js's route-cache client, so a
 // slow flush can never head-of-line-block a lookup (or vice versa).
@@ -23,6 +24,14 @@ const INTERVAL_MS = 5 * 60 * 1000
 // job is down, keys self-expire instead of growing forever. Metrics are
 // observability data — losing a window is acceptable.
 const KEY_TTL_SECONDS = 60 * 60 // 1 hour
+
+// Memory bounds for one project-interval between two flushes. Beyond them,
+// further visitors aren't counted and further paths count as "other", so a
+// scanner requesting random URLs from random addresses can't grow this
+// process, Redis or Postgres. src/metrics.rs has the same numbers.
+const MAX_VISITORS_PER_BUCKET = 10_000
+const MAX_PATHS_PER_BUCKET = 200
+const MAX_PATHS_PER_FLUSH = 50
 
 /**
  * Requests only mutate this in-process Map — zero I/O on the hot path. A
@@ -51,13 +60,16 @@ function statusClass(statusCode) {
  * Records one proxied request against its project. Purely in-memory; never
  * allowed to throw into the request cycle it observes.
  *
- * @param {string} projectId
- * @param {string} clientIp
- * @param {number} statusCode
- * @param {number} responseTimeMs
- * @param {number} bytesTransferred
+ * @param {object} sample what response-metrics.js measured
+ * @param {string} sample.projectId
+ * @param {string} sample.clientIp
+ * @param {number} sample.status
+ * @param {number} sample.elapsedMs until the response was complete
+ * @param {number} sample.latencyMs until the response headers were ready
+ * @param {number} sample.bytes response body bytes
+ * @param {string} sample.url the request target as the client sent it
  */
-function recordRequest(projectId, clientIp, statusCode, responseTimeMs, bytesTransferred) {
+function recordRequest({ projectId, clientIp, status, elapsedMs, latencyMs, bytes, url }) {
     if (!projectId) return
 
     try {
@@ -76,22 +88,60 @@ function recordRequest(projectId, clientIp, statusCode, responseTimeMs, bytesTra
                 bytes: 0,
                 rtSum: 0,
                 rtMax: 0,
+                latency: new Map(), // bucket index -> count
+                paths: new Map(), // normalised path -> [requests, 4xx, 5xx]
+                otherPaths: [0, 0, 0],
             }
             buckets.set(member, bucket)
         }
 
         bucket.requests += 1
-        bucket.visitorIps.add(clientIp || 'unknown')
-        bucket[`status${statusClass(statusCode)}`] += 1
-        if (bytesTransferred > 0) bucket.bytes += bytesTransferred
-        if (responseTimeMs >= 0) {
-            const rt = Math.round(responseTimeMs)
-            bucket.rtSum += rt
-            if (rt > bucket.rtMax) bucket.rtMax = rt
+        if (bucket.visitorIps.size < MAX_VISITORS_PER_BUCKET) bucket.visitorIps.add(clientIp || 'unknown')
+        const statusKind = statusClass(status)
+        bucket[`status${statusKind}`] += 1
+        bucket.bytes += bytes
+        const rt = Math.round(elapsedMs)
+        bucket.rtSum += rt
+        if (rt > bucket.rtMax) bucket.rtMax = rt
+
+        const latency = latencyBucket(Math.round(latencyMs))
+        bucket.latency.set(latency, (bucket.latency.get(latency) ?? 0) + 1)
+
+        const path = normalizePath(url)
+        let counts = bucket.paths.get(path)
+        if (!counts && bucket.paths.size < MAX_PATHS_PER_BUCKET) {
+            counts = [0, 0, 0]
+            bucket.paths.set(path, counts)
         }
+        counts ??= bucket.otherPaths
+        counts[0] += 1
+        if (statusKind === '4xx') counts[1] += 1
+        else if (statusKind === '5xx') counts[2] += 1
     } catch (err) {
         console.error('[metrics-recorder] failed to record request:', err)
     }
+}
+
+/**
+ * The latency histogram and top paths of one flush, as one JSON string.
+ *
+ * One list entry instead of a counter per latency bucket and per path: Redis
+ * providers bill per command, and this keeps the cost at two commands per
+ * project-interval however many paths a site has. metrics-aggregator.ts reads
+ * and merges the entries. src/metrics.rs writes the same format:
+ *
+ *   {"v":1,"lat":[[bucket,count],...],"paths":[[path,requests,4xx,5xx],...],"other":[requests,4xx,5xx]}
+ */
+function encodeDelta(bucket) {
+    const ranked = [...bucket.paths].sort(([a, x], [b, y]) => y[0] - x[0] || (a < b ? -1 : 1))
+    const other = [...bucket.otherPaths]
+    for (const [, counts] of ranked.slice(MAX_PATHS_PER_FLUSH)) counts.forEach((count, i) => (other[i] += count))
+    return JSON.stringify({
+        v: 1,
+        lat: [...bucket.latency].sort(([a], [b]) => a - b),
+        paths: ranked.slice(0, MAX_PATHS_PER_FLUSH).map(([path, counts]) => [path, ...counts]),
+        other,
+    })
 }
 
 /**
@@ -126,6 +176,11 @@ async function flushSnapshot(snapshot) {
         if (bucket.visitorIps.size > 0) pipeline.pfadd(`${base}:visitors`, ...bucket.visitorIps)
         if (bucket.bytes > 0) pipeline.incrby(`${base}:bytes`, bucket.bytes)
         if (bucket.rtSum > 0) pipeline.incrby(`${base}:rt_sum`, bucket.rtSum)
+
+        // The API empties this list on every sweep, so the key is recreated
+        // all the time and needs its TTL with each write.
+        pipeline.rpush(`${base}:deltas`, encodeDelta(bucket))
+        pipeline.expire(`${base}:deltas`, KEY_TTL_SECONDS)
 
         // EXPIRE sent exactly once per member for the interval's life —
         // see expirySentFor. One hour comfortably outlives the 5-minute

@@ -190,6 +190,25 @@ drained to Redis on a timer — a storage hiccup must never affect the
 proxied response itself. Unroutable requests (404s) are deliberately not
 recorded — there's no project to attribute them to.
 
+### What the Metrics page shows
+
+Pick 1 hour, 24 hours, 7 days or 30 days, and compare with the period before.
+
+- **Site health** looks at the last 30 minutes, whatever range you picked. Only
+  `5xx` answers count as failures: a `4xx` is mostly a visitor or a bot asking
+  for a page that doesn't exist. With at least 20 requests, 3 or more failures
+  mean **degraded** from 1% and **failing** from 10%. A p95 of a second or more
+  that is also twice the site's usual one counts as degraded.
+- **p50 and p95** are the time until the response headers: half of the requests,
+  and 95% of them, were at least this fast. They need 20 and 100 measured
+  requests. Below that nothing is shown instead of a guess. The average also
+  includes the download, so it can be higher.
+- **Top paths** lists the 10 busiest paths with their errors. Query strings are
+  dropped and ids become `:id`. Paths are kept for 31 days.
+
+Percentiles and paths are recorded from the moment you update to a version that
+has them. Older traffic has only counts and averages.
+
 ## Self-hosted topology: nginx in front, `reverse-proxy` behind it
 
 In the compose stack, `nginx` is the only service that publishes ports to

@@ -1,6 +1,6 @@
 import { fetchPackageJson, fetchRepoFile, listRepoDirectory } from '../integrations/github-repo.service';
 import { detectFramework, needsNextConfigSource, type PackageJsonShape } from './framework-detector';
-import { detectPackageManager } from './package-manager-detector';
+import { buildConfigFor } from './resolve-commands';
 import type { DetectedBuildConfig } from './build-config.types';
 
 /**
@@ -46,11 +46,6 @@ export async function resolveDetectedBuildConfig(
     nextConfigFilename ? { filename: nextConfigFilename, source: nextConfigSource } : undefined
   );
 
-  const packageManager = detectPackageManager(rootFiles);
-
-  // Package-manager detection overrides the preset's generic `npm install`
-  // default — framework tells us WHAT to build, lockfile presence tells us
-  // HOW to install. Build command/output stay framework-specific.
   return {
     framework: {
       id: preset.id,
@@ -59,8 +54,6 @@ export async function resolveDetectedBuildConfig(
       requiresUnsupportedRuntime: preset.requiresUnsupportedRuntime,
     },
     matchedOn,
-    installCommand: packageManager.installCommand,
-    buildCommand: preset.defaultBuildCommand,
-    outputDirectory: preset.defaultOutputDirectory,
+    ...buildConfigFor(preset, rootFiles, packageJson),
   };
 }

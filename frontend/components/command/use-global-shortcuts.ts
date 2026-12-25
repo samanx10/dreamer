@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { getProjectIdFromPath, PROJECT_SECTIONS, projectSectionHref } from "@/components/shell/nav-config";
 import { useShell } from "@/components/shell/shell-context";
-import { isInsideOverlay, isTypingTarget } from "@/lib/keyboard";
+import { isInsideOverlay, isTypingTarget, readPaletteKey } from "@/lib/keyboard";
 import { toggleSidebarCollapsed } from "@/lib/sidebar";
 
 const SEQUENCE_TIMEOUT_MS = 1500;
@@ -37,9 +37,12 @@ export function useGlobalShortcuts() {
 
     function onKeyDown(event: KeyboardEvent) {
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+      const paletteKey = readPaletteKey(event);
+      if (paletteKey) {
         event.preventDefault();
-        setPaletteOpen(!paletteOpen);
+        // Held a moment too long, the key repeats. Toggling again would close
+        // the palette, and what is typed next would be lost or run as shortcuts.
+        if (paletteKey === "toggle") setPaletteOpen(!paletteOpen);
         return;
       }
       if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b") {

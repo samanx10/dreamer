@@ -38,6 +38,16 @@ This will:
 Open **http://localhost:3000** — the first load is the one-time admin
 setup screen.
 
+## Updating
+
+```bash
+git pull
+node cli/bin/dreamer-local.js up
+```
+
+`up` rebuilds the images, restarts the stack and runs new migrations. Your data
+and `.env` files are kept.
+
 ## Why no domain setup is needed
 
 Deployed apps still need host-based routing (`myapp.<domain>`), the same
@@ -70,3 +80,13 @@ node cli/bin/dreamer-local.js down             # stop the stack
 node cli/bin/dreamer-local.js down --volumes   # stop and wipe all data
 node cli/bin/dreamer-local.js doctor           # just check Docker
 ```
+
+`dreamer-local` runs Dreamer itself. To deploy projects from a terminal, use the
+separate [`dreamer` CLI](./api/cli.md) in `dreamer-cli/`:
+
+```bash
+npm install -g ./dreamer-cli
+dreamer login --api-url http://localhost:8000
+```
+
+It needs Node 20.12 or newer.

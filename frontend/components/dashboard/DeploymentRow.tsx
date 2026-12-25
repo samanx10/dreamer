@@ -8,7 +8,7 @@ import type { Deployment } from "@/lib/dashboard-types";
 import { cn } from "@/lib/utils";
 import { firstLine, shortHash } from "./deployment-display";
 
-/** Compact deployment row for the overview: status, commit, branch, age. The whole row is one link. */
+/** Compact deployment row for the overview: status, commit, branch, age. The whole row is one link; put its menu beside it, over the right padding. */
 export function DeploymentRow({
   projectId,
   deployment,
@@ -25,7 +25,7 @@ export function DeploymentRow({
     <Link
       href={`/project/${projectId}/deployments/${deployment.id}`}
       className={cn(
-        "flex h-11 min-w-0 items-center gap-3 px-3 transition-colors duration-instant hover:bg-surface-hover",
+        "flex h-11 min-w-0 items-center gap-3 pr-12 pl-3 transition-colors duration-instant hover:bg-surface-hover",
         focusRingInset,
       )}
     >

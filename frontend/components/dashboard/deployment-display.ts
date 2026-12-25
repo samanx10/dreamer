@@ -1,4 +1,5 @@
 import type { Deployment, EnvironmentTarget } from "@/lib/dashboard-types";
+import { isDeploymentInProgress } from "@/lib/deployment-status";
 
 /** Display helpers shared by the project, overview and deployment pages. */
 
@@ -35,7 +36,7 @@ export function triggerLabel(triggeredBy: string): string {
 
 const FRAMEWORK_LABELS: Record<string, string> = {
   REACT_CRA: "Create React App",
-  REACT_VITE: "React (Vite)",
+  REACT_VITE: "Vite",
   VUE: "Vue",
   SVELTE: "Svelte",
   NEXT_STATIC: "Next.js (static export)",
@@ -52,11 +53,11 @@ export function frameworkLabel(framework: string | null | undefined): string | n
   return FRAMEWORK_LABELS[framework] ?? framework;
 }
 
-/** Milliseconds from the first build step to the end, while running too (pass now). */
+/** Milliseconds from the first build step to the end, while running too (pass now). null when the build never started. */
 export function elapsedBuildMs(deployment: Deployment, now: number): number | null {
   if (deployment.buildDurationMs != null) return deployment.buildDurationMs;
-  const start = deployment.buildStartedAt ?? deployment.queuedAt;
-  if (!start) return null;
-  const end = deployment.buildFinishedAt ? new Date(deployment.buildFinishedAt).getTime() : now;
-  return Math.max(0, end - new Date(start).getTime());
+  if (!deployment.buildStartedAt) return null;
+  const end = deployment.buildFinishedAt ?? deployment.stoppedAt;
+  if (!end && !isDeploymentInProgress(deployment.status)) return null;
+  return Math.max(0, (end ? new Date(end).getTime() : now) - new Date(deployment.buildStartedAt).getTime());
 }

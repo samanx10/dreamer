@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { validate } from '../middleware/validate.middleware';
-import { listBranchesSchema, listRepoDirectorySchema, searchPublicReposSchema } from './github-repo.types';
+import { getRepoSchema, listBranchesSchema, listRepoDirectorySchema, searchPublicReposSchema } from './github-repo.types';
 import {
+  getRepoHandler,
   listBranchesHandler,
   listRepoDirectoryHandler,
   listReposHandler,
@@ -14,6 +15,8 @@ export const githubRepoRouter = Router();
 githubRepoRouter.get('/repos', listReposHandler);
 // Any public repo, by name — works with no PAT set at all.
 githubRepoRouter.get('/public-repos', validate(searchPublicReposSchema), searchPublicReposHandler);
+// One repository by exact name — see getRepoHandler.
+githubRepoRouter.get('/repo', validate(getRepoSchema), getRepoHandler);
 githubRepoRouter.get('/repo-contents', validate(listRepoDirectorySchema), listRepoDirectoryHandler);
 // Shared by the wizard's branch picker and the project-settings Git panel.
 githubRepoRouter.get('/branches', validate(listBranchesSchema), listBranchesHandler);

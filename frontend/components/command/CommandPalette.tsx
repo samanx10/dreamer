@@ -3,7 +3,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Command } from "cmdk";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { OPPY_PRIORITY, useOppy } from "@/components/mascot/mascot-context";
 import { OppyPaletteGroup } from "@/components/mascot/OppyPaletteGroup";
 import { PaletteOppy } from "@/components/mascot/PaletteOppy";
@@ -33,6 +33,14 @@ const RECENT_LIMIT = 5;
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen } = useShell();
   const [search, setSearch] = useState("");
+  // Every open starts empty. Clearing on close instead waited for the exit
+  // animation, so reopening quickly kept the old query in front of the new one.
+  const [wasOpen, setWasOpen] = useState(paletteOpen);
+  if (paletteOpen !== wasOpen) {
+    setWasOpen(paletteOpen);
+    if (paletteOpen) setSearch("");
+  }
+  const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const pathname = usePathname();
   const projectId = getProjectIdFromPath(pathname);
@@ -68,14 +76,17 @@ export function CommandPalette() {
     <BaseDialog.Root
       open={paletteOpen}
       onOpenChange={(open) => setPaletteOpen(open)}
-      onOpenChangeComplete={(open) => {
-        if (!open) setSearch("");
-      }}
     >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={cn("fixed inset-0 z-palette bg-overlay", backdropMotion)} />
         <BaseDialog.Viewport className="fixed inset-0 z-palette flex items-start justify-center px-4 pt-16 sm:pt-24">
           <BaseDialog.Popup
+            // Focus now. Base UI would wait for the next frame, and until then
+            // typed characters go to the page: lost, or run as its shortcuts.
+            initialFocus={() => {
+              inputRef.current?.focus();
+              return false;
+            }}
             className={cn(
               "flex w-full max-w-xl flex-col overflow-hidden rounded-dialog border border-border bg-surface-raised text-text shadow-dialog outline-hidden",
               dialogMotion,
@@ -86,6 +97,7 @@ export function CommandPalette() {
               <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3">
                 <PaletteOppy search={search} />
                 <Command.Input
+                  ref={inputRef}
                   value={search}
                   onValueChange={setSearch}
                   placeholder={currentProject ? `Search projects and commands in ${currentProject.name}…` : "Search projects and commands…"}

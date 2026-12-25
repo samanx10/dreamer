@@ -3,6 +3,7 @@ import { Server, type Socket } from 'socket.io';
 import { verifyAccessToken } from '../auth/auth.tokens';
 import { assertDeploymentOwnership } from '../deployments/deployment.service';
 import { env } from '../lib/env';
+import { userRoomFor } from './user-events';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -41,13 +42,19 @@ export function createSocketServer(httpServer: HttpServer): Server {
   });
 
   io.on('connection', (socket: AuthedSocket) => {
-    socket.on('subscribe', async (deploymentId: string) => {
+    // The user's own room (notifications). From the verified token, never from the client.
+    void socket.join(userRoomFor(socket.userId!));
+
+    socket.on('subscribe', async (deploymentId: string, joined?: unknown) => {
       // The access token only proves WHO is asking — not that they may watch
       // THIS deployment. Without this ownership check any logged-in user
       // could read another user's build output by guessing a UUID (IDOR).
       try {
         await assertDeploymentOwnership(deploymentId, socket.userId!);
-        socket.join(roomFor(deploymentId));
+        await socket.join(roomFor(deploymentId));
+        // From here on nothing is missed: the client now fetches the lines
+        // sent between its first load and this join. Older clients pass no ack.
+        if (typeof joined === 'function') joined();
       } catch {
         socket.emit('error', { message: 'Not found or not authorized' });
       }

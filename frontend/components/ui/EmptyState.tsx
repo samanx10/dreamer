@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 
 export interface EmptyStateProps {
   icon: LucideIcon;
+  /** Shown instead of the icon tile, e.g. a small still Oppy. */
+  art?: ReactNode;
   title: string;
   /** One teaching sentence: what goes here and how to get it. */
   description: ReactNode;
@@ -15,7 +17,7 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({ icon: Icon, title, description, action, secondaryAction, size = "page", className }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, art, title, description, action, secondaryAction, size = "page", className }: EmptyStateProps) {
   return (
     <div
       className={cn(
@@ -24,9 +26,11 @@ export function EmptyState({ icon: Icon, title, description, action, secondaryAc
         className,
       )}
     >
-      <span className="flex size-10 items-center justify-center rounded-card border border-border bg-surface text-text-muted">
-        <Icon width={20} height={20} strokeWidth={1.75} aria-hidden />
-      </span>
+      {art ?? (
+        <span className="flex size-10 items-center justify-center rounded-card border border-border bg-surface text-text-muted">
+          <Icon width={20} height={20} strokeWidth={1.75} aria-hidden />
+        </span>
+      )}
       <div className="flex max-w-sm flex-col gap-1">
         <h2 className="text-title-sm text-text">{title}</h2>
         <p className="text-lead text-text-muted">{description}</p>

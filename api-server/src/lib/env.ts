@@ -4,6 +4,7 @@
 
 import 'dotenv/config';
 import { z } from 'zod';
+import { isRepoOwner } from './github-repo-name';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -49,6 +50,13 @@ const envSchema = z.object({
   // separate `build-worker` service (`npm run worker`) consumes the same queue
   // — with both on, the effective build concurrency doubles.
   RUN_BUILD_WORKER_IN_API: z.stringbool().default(true),
+  // Same idea for notification delivery (notifications/notification.worker.ts).
+  // Its own flag because the compose files' build-worker doesn't send notifications.
+  RUN_NOTIFICATION_WORKER_IN_API: z.stringbool().default(true),
+  // Lets notification webhooks call http:// and private addresses, for a
+  // receiver on this host or in your own network. Link-local addresses (cloud
+  // metadata) stay blocked either way (notifications/outbound-http.ts).
+  NOTIFICATIONS_ALLOW_PRIVATE_TARGETS: z.stringbool().default(false),
 
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
@@ -64,6 +72,20 @@ const envSchema = z.object({
   // by default: push-to-deploy stays inert until this AND ENABLE_PUSH_DEPLOY
   // are set. Manual "Redeploy" always works regardless.
   GITHUB_WEBHOOK_SECRET: z.string().optional(),
+
+  // Where GitHub's REST API lives. Only changes for a local stub in tests.
+  GITHUB_API_URL: z
+    .url()
+    .default('https://api.github.com')
+    .transform((url) => url.replace(/\/+$/, '')),
+
+  // The GitHub user or org holding published template repositories. Optional:
+  // without it, and for any template that isn't published there, the
+  // dashboard shows no templates.
+  TEMPLATE_REPO_OWNER: z.preprocess(
+    (value) => value || undefined,
+    z.string().refine(isRepoOwner, 'TEMPLATE_REPO_OWNER must be a GitHub user or organization name').optional()
+  ),
 
   // This api-server's own publicly reachable origin — only meaningful when
   // ENABLE_PUSH_DEPLOY is on (used to build the webhook URL you paste into
@@ -95,6 +117,10 @@ const envSchema = z.object({
   // to build the CNAME target handed back in DNS instructions and to reject
   // a "custom" domain that IS just BASE_DOMAIN itself.
   BASE_DOMAIN: z.string().min(1, 'BASE_DOMAIN is required — the domain you own that install.sh set up TLS for'),
+  // How deployed apps are opened: https on 443 on a server. The laptop compose
+  // file sets http and the reverse proxy's published port.
+  APP_URL_SCHEME: z.enum(['http', 'https']).default('https'),
+  APP_URL_PORT: z.preprocess((value) => value || undefined, z.coerce.number().int().min(1).max(65535).optional()),
 
   // Optional: automatic TLS for verified custom domains via Render's Custom
   // Domains API — a separate integration, unrelated to where builds run.

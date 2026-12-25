@@ -49,6 +49,12 @@ describe('resolveDetectedBuildConfig', () => {
     expect(fetchRepoFile).not.toHaveBeenCalled();
   });
 
+  it('suggests no commands for a plain site without a package.json', async () => {
+    listRepoDirectory.mockResolvedValue(files('index.html', 'style.css'));
+    const result = await resolveDetectedBuildConfig(undefined, 'o/r', 'main', '');
+    expect(result).toMatchObject({ installCommand: '', buildCommand: '', outputDirectory: '.' });
+  });
+
   it('a failing read still rejects the whole detection, as before', async () => {
     listRepoDirectory.mockResolvedValue(files('package.json'));
     fetchPackageJson.mockRejectedValue(new Error('GitHub 502'));

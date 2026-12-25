@@ -1,7 +1,8 @@
 import type { Request, Response } from 'express';
 import { getGitAccessToken } from '../lib/git-credentials';
-import { listBranches, listOwnRepos, listRepoDirectory, searchPublicRepos } from './github-repo.service';
+import { getRepo, listBranches, listOwnRepos, listRepoDirectory, searchPublicRepos } from './github-repo.service';
 import type {
+  GetRepoQuery,
   ListBranchesQuery,
   ListRepoDirectoryQuery,
   SearchPublicReposQuery,
@@ -35,6 +36,16 @@ export async function searchPublicReposHandler(req: Request, res: Response) {
   const repos = await searchPublicRepos(accessToken, query);
 
   res.status(200).json({ repos });
+}
+
+/**
+ * GET /api/github/repo?fullName=owner/repo — the repository behind a
+ * /new/clone link. A private one is returned only if the stored token can see it.
+ */
+export async function getRepoHandler(req: Request, res: Response) {
+  const { fullName } = req.query as unknown as GetRepoQuery;
+  const repo = await getRepo(await getGitAccessToken(req.user!.id), fullName);
+  res.status(200).json({ repo });
 }
 
 /** GET /api/github/repo-contents - lazily lists one directory level at a time for the root-directory picker. */

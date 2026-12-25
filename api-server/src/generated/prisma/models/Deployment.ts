@@ -524,6 +524,7 @@ export type DeploymentWhereInput = {
   deployedBy?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   logs?: Prisma.DeploymentLogListRelationFilter
   stateTransitions?: Prisma.DeploymentStateTransitionListRelationFilter
+  notificationEvents?: Prisma.NotificationEventListRelationFilter
   envSnapshot?: Prisma.DeploymentEnvSnapshotListRelationFilter
 }
 
@@ -573,6 +574,7 @@ export type DeploymentOrderByWithRelationInput = {
   deployedBy?: Prisma.UserOrderByWithRelationInput
   logs?: Prisma.DeploymentLogOrderByRelationAggregateInput
   stateTransitions?: Prisma.DeploymentStateTransitionOrderByRelationAggregateInput
+  notificationEvents?: Prisma.NotificationEventOrderByRelationAggregateInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotOrderByRelationAggregateInput
 }
 
@@ -625,6 +627,7 @@ export type DeploymentWhereUniqueInput = Prisma.AtLeast<{
   deployedBy?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   logs?: Prisma.DeploymentLogListRelationFilter
   stateTransitions?: Prisma.DeploymentStateTransitionListRelationFilter
+  notificationEvents?: Prisma.NotificationEventListRelationFilter
   envSnapshot?: Prisma.DeploymentEnvSnapshotListRelationFilter
 }, "id" | "slug">
 
@@ -768,6 +771,7 @@ export type DeploymentCreateInput = {
   deployedBy?: Prisma.UserCreateNestedOneWithoutDeploymentsTriggeredInput
   logs?: Prisma.DeploymentLogCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotCreateNestedManyWithoutDeploymentInput
 }
 
@@ -815,6 +819,7 @@ export type DeploymentUncheckedCreateInput = {
   updatedAt?: Date | string
   logs?: Prisma.DeploymentLogUncheckedCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedCreateNestedManyWithoutDeploymentInput
 }
 
@@ -862,6 +867,7 @@ export type DeploymentUpdateInput = {
   deployedBy?: Prisma.UserUpdateOneWithoutDeploymentsTriggeredNestedInput
   logs?: Prisma.DeploymentLogUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -909,6 +915,7 @@ export type DeploymentUncheckedUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   logs?: Prisma.DeploymentLogUncheckedUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -1205,6 +1212,11 @@ export type DeploymentScalarRelationFilter = {
   isNot?: Prisma.DeploymentWhereInput
 }
 
+export type DeploymentNullableScalarRelationFilter = {
+  is?: Prisma.DeploymentWhereInput | null
+  isNot?: Prisma.DeploymentWhereInput | null
+}
+
 export type DeploymentCreateNestedManyWithoutDeployedByInput = {
   create?: Prisma.XOR<Prisma.DeploymentCreateWithoutDeployedByInput, Prisma.DeploymentUncheckedCreateWithoutDeployedByInput> | Prisma.DeploymentCreateWithoutDeployedByInput[] | Prisma.DeploymentUncheckedCreateWithoutDeployedByInput[]
   connectOrCreate?: Prisma.DeploymentCreateOrConnectWithoutDeployedByInput | Prisma.DeploymentCreateOrConnectWithoutDeployedByInput[]
@@ -1355,6 +1367,22 @@ export type DeploymentUpdateOneRequiredWithoutEnvSnapshotNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.DeploymentUpdateToOneWithWhereWithoutEnvSnapshotInput, Prisma.DeploymentUpdateWithoutEnvSnapshotInput>, Prisma.DeploymentUncheckedUpdateWithoutEnvSnapshotInput>
 }
 
+export type DeploymentCreateNestedOneWithoutNotificationEventsInput = {
+  create?: Prisma.XOR<Prisma.DeploymentCreateWithoutNotificationEventsInput, Prisma.DeploymentUncheckedCreateWithoutNotificationEventsInput>
+  connectOrCreate?: Prisma.DeploymentCreateOrConnectWithoutNotificationEventsInput
+  connect?: Prisma.DeploymentWhereUniqueInput
+}
+
+export type DeploymentUpdateOneWithoutNotificationEventsNestedInput = {
+  create?: Prisma.XOR<Prisma.DeploymentCreateWithoutNotificationEventsInput, Prisma.DeploymentUncheckedCreateWithoutNotificationEventsInput>
+  connectOrCreate?: Prisma.DeploymentCreateOrConnectWithoutNotificationEventsInput
+  upsert?: Prisma.DeploymentUpsertWithoutNotificationEventsInput
+  disconnect?: Prisma.DeploymentWhereInput | boolean
+  delete?: Prisma.DeploymentWhereInput | boolean
+  connect?: Prisma.DeploymentWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.DeploymentUpdateToOneWithWhereWithoutNotificationEventsInput, Prisma.DeploymentUpdateWithoutNotificationEventsInput>, Prisma.DeploymentUncheckedUpdateWithoutNotificationEventsInput>
+}
+
 export type DeploymentCreateWithoutDeployedByInput = {
   id?: string
   slug: string
@@ -1398,6 +1426,7 @@ export type DeploymentCreateWithoutDeployedByInput = {
   project: Prisma.ProjectCreateNestedOneWithoutDeploymentsInput
   logs?: Prisma.DeploymentLogCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1444,6 +1473,7 @@ export type DeploymentUncheckedCreateWithoutDeployedByInput = {
   updatedAt?: Date | string
   logs?: Prisma.DeploymentLogUncheckedCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1563,6 +1593,7 @@ export type DeploymentCreateWithoutProjectInput = {
   deployedBy?: Prisma.UserCreateNestedOneWithoutDeploymentsTriggeredInput
   logs?: Prisma.DeploymentLogCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1609,6 +1640,7 @@ export type DeploymentUncheckedCreateWithoutProjectInput = {
   updatedAt?: Date | string
   logs?: Prisma.DeploymentLogUncheckedCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1681,6 +1713,7 @@ export type DeploymentCreateWithoutStateTransitionsInput = {
   project: Prisma.ProjectCreateNestedOneWithoutDeploymentsInput
   deployedBy?: Prisma.UserCreateNestedOneWithoutDeploymentsTriggeredInput
   logs?: Prisma.DeploymentLogCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1727,6 +1760,7 @@ export type DeploymentUncheckedCreateWithoutStateTransitionsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   logs?: Prisma.DeploymentLogUncheckedCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1789,6 +1823,7 @@ export type DeploymentUpdateWithoutStateTransitionsInput = {
   project?: Prisma.ProjectUpdateOneRequiredWithoutDeploymentsNestedInput
   deployedBy?: Prisma.UserUpdateOneWithoutDeploymentsTriggeredNestedInput
   logs?: Prisma.DeploymentLogUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -1835,6 +1870,7 @@ export type DeploymentUncheckedUpdateWithoutStateTransitionsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   logs?: Prisma.DeploymentLogUncheckedUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -1881,6 +1917,7 @@ export type DeploymentCreateWithoutLogsInput = {
   project: Prisma.ProjectCreateNestedOneWithoutDeploymentsInput
   deployedBy?: Prisma.UserCreateNestedOneWithoutDeploymentsTriggeredInput
   stateTransitions?: Prisma.DeploymentStateTransitionCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1927,6 +1964,7 @@ export type DeploymentUncheckedCreateWithoutLogsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutDeploymentInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedCreateNestedManyWithoutDeploymentInput
 }
 
@@ -1989,6 +2027,7 @@ export type DeploymentUpdateWithoutLogsInput = {
   project?: Prisma.ProjectUpdateOneRequiredWithoutDeploymentsNestedInput
   deployedBy?: Prisma.UserUpdateOneWithoutDeploymentsTriggeredNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -2035,6 +2074,7 @@ export type DeploymentUncheckedUpdateWithoutLogsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -2082,6 +2122,7 @@ export type DeploymentCreateWithoutEnvSnapshotInput = {
   deployedBy?: Prisma.UserCreateNestedOneWithoutDeploymentsTriggeredInput
   logs?: Prisma.DeploymentLogCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventCreateNestedManyWithoutDeploymentInput
 }
 
 export type DeploymentUncheckedCreateWithoutEnvSnapshotInput = {
@@ -2128,6 +2169,7 @@ export type DeploymentUncheckedCreateWithoutEnvSnapshotInput = {
   updatedAt?: Date | string
   logs?: Prisma.DeploymentLogUncheckedCreateNestedManyWithoutDeploymentInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedCreateNestedManyWithoutDeploymentInput
+  notificationEvents?: Prisma.NotificationEventUncheckedCreateNestedManyWithoutDeploymentInput
 }
 
 export type DeploymentCreateOrConnectWithoutEnvSnapshotInput = {
@@ -2190,6 +2232,7 @@ export type DeploymentUpdateWithoutEnvSnapshotInput = {
   deployedBy?: Prisma.UserUpdateOneWithoutDeploymentsTriggeredNestedInput
   logs?: Prisma.DeploymentLogUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutDeploymentNestedInput
 }
 
 export type DeploymentUncheckedUpdateWithoutEnvSnapshotInput = {
@@ -2236,6 +2279,211 @@ export type DeploymentUncheckedUpdateWithoutEnvSnapshotInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   logs?: Prisma.DeploymentLogUncheckedUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutDeploymentNestedInput
+}
+
+export type DeploymentCreateWithoutNotificationEventsInput = {
+  id?: string
+  slug: string
+  status?: $Enums.DeploymentStatus
+  cancelRequested?: boolean
+  type?: $Enums.DeploymentType | null
+  framework?: $Enums.Framework | null
+  environment?: $Enums.EnvironmentTarget
+  branch?: string
+  commitHash?: string | null
+  commitMessage?: string | null
+  commitAuthor?: string | null
+  url?: string | null
+  buildContainerId?: string | null
+  imageUri?: string | null
+  appContainerId?: string | null
+  appContainerName?: string | null
+  appUrl?: string | null
+  outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
+  errorMessage?: string | null
+  errorCode?: string | null
+  errorStep?: string | null
+  buildDurationMs?: number | null
+  uploadedFileCount?: number | null
+  imageSizeBytes?: number | null
+  lastRequestAt?: Date | string | null
+  sleepCount?: number
+  totalSleepMs?: bigint | number
+  triggeredBy?: string
+  webhookDeliveryId?: string | null
+  queuedAt?: Date | string
+  buildStartedAt?: Date | string | null
+  buildFinishedAt?: Date | string | null
+  deployedAt?: Date | string | null
+  stoppedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  project: Prisma.ProjectCreateNestedOneWithoutDeploymentsInput
+  deployedBy?: Prisma.UserCreateNestedOneWithoutDeploymentsTriggeredInput
+  logs?: Prisma.DeploymentLogCreateNestedManyWithoutDeploymentInput
+  stateTransitions?: Prisma.DeploymentStateTransitionCreateNestedManyWithoutDeploymentInput
+  envSnapshot?: Prisma.DeploymentEnvSnapshotCreateNestedManyWithoutDeploymentInput
+}
+
+export type DeploymentUncheckedCreateWithoutNotificationEventsInput = {
+  id?: string
+  projectId: string
+  slug: string
+  status?: $Enums.DeploymentStatus
+  cancelRequested?: boolean
+  type?: $Enums.DeploymentType | null
+  framework?: $Enums.Framework | null
+  environment?: $Enums.EnvironmentTarget
+  branch?: string
+  commitHash?: string | null
+  commitMessage?: string | null
+  commitAuthor?: string | null
+  deployedById?: string | null
+  url?: string | null
+  buildContainerId?: string | null
+  imageUri?: string | null
+  appContainerId?: string | null
+  appContainerName?: string | null
+  appUrl?: string | null
+  outputPrefix?: string | null
+  outputDeletedAt?: Date | string | null
+  isPinned?: boolean
+  promotedAt?: Date | string | null
+  errorMessage?: string | null
+  errorCode?: string | null
+  errorStep?: string | null
+  buildDurationMs?: number | null
+  uploadedFileCount?: number | null
+  imageSizeBytes?: number | null
+  lastRequestAt?: Date | string | null
+  sleepCount?: number
+  totalSleepMs?: bigint | number
+  triggeredBy?: string
+  webhookDeliveryId?: string | null
+  queuedAt?: Date | string
+  buildStartedAt?: Date | string | null
+  buildFinishedAt?: Date | string | null
+  deployedAt?: Date | string | null
+  stoppedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  logs?: Prisma.DeploymentLogUncheckedCreateNestedManyWithoutDeploymentInput
+  stateTransitions?: Prisma.DeploymentStateTransitionUncheckedCreateNestedManyWithoutDeploymentInput
+  envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedCreateNestedManyWithoutDeploymentInput
+}
+
+export type DeploymentCreateOrConnectWithoutNotificationEventsInput = {
+  where: Prisma.DeploymentWhereUniqueInput
+  create: Prisma.XOR<Prisma.DeploymentCreateWithoutNotificationEventsInput, Prisma.DeploymentUncheckedCreateWithoutNotificationEventsInput>
+}
+
+export type DeploymentUpsertWithoutNotificationEventsInput = {
+  update: Prisma.XOR<Prisma.DeploymentUpdateWithoutNotificationEventsInput, Prisma.DeploymentUncheckedUpdateWithoutNotificationEventsInput>
+  create: Prisma.XOR<Prisma.DeploymentCreateWithoutNotificationEventsInput, Prisma.DeploymentUncheckedCreateWithoutNotificationEventsInput>
+  where?: Prisma.DeploymentWhereInput
+}
+
+export type DeploymentUpdateToOneWithWhereWithoutNotificationEventsInput = {
+  where?: Prisma.DeploymentWhereInput
+  data: Prisma.XOR<Prisma.DeploymentUpdateWithoutNotificationEventsInput, Prisma.DeploymentUncheckedUpdateWithoutNotificationEventsInput>
+}
+
+export type DeploymentUpdateWithoutNotificationEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumDeploymentStatusFieldUpdateOperationsInput | $Enums.DeploymentStatus
+  cancelRequested?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  type?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  framework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  environment?: Prisma.EnumEnvironmentTargetFieldUpdateOperationsInput | $Enums.EnvironmentTarget
+  branch?: Prisma.StringFieldUpdateOperationsInput | string
+  commitHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  commitMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  commitAuthor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  url?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  buildContainerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appContainerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  buildDurationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  uploadedFileCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  imageSizeBytes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  lastRequestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  sleepCount?: Prisma.IntFieldUpdateOperationsInput | number
+  totalSleepMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
+  webhookDeliveryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  queuedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  buildStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  buildFinishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  stoppedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneRequiredWithoutDeploymentsNestedInput
+  deployedBy?: Prisma.UserUpdateOneWithoutDeploymentsTriggeredNestedInput
+  logs?: Prisma.DeploymentLogUpdateManyWithoutDeploymentNestedInput
+  stateTransitions?: Prisma.DeploymentStateTransitionUpdateManyWithoutDeploymentNestedInput
+  envSnapshot?: Prisma.DeploymentEnvSnapshotUpdateManyWithoutDeploymentNestedInput
+}
+
+export type DeploymentUncheckedUpdateWithoutNotificationEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumDeploymentStatusFieldUpdateOperationsInput | $Enums.DeploymentStatus
+  cancelRequested?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  type?: Prisma.NullableEnumDeploymentTypeFieldUpdateOperationsInput | $Enums.DeploymentType | null
+  framework?: Prisma.NullableEnumFrameworkFieldUpdateOperationsInput | $Enums.Framework | null
+  environment?: Prisma.EnumEnvironmentTargetFieldUpdateOperationsInput | $Enums.EnvironmentTarget
+  branch?: Prisma.StringFieldUpdateOperationsInput | string
+  commitHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  commitMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  commitAuthor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deployedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  url?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  buildContainerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appContainerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appContainerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputPrefix?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outputDeletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isPinned?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  promotedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  errorCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  errorStep?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  buildDurationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  uploadedFileCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  imageSizeBytes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  lastRequestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  sleepCount?: Prisma.IntFieldUpdateOperationsInput | number
+  totalSleepMs?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
+  webhookDeliveryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  queuedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  buildStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  buildFinishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deployedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  stoppedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  logs?: Prisma.DeploymentLogUncheckedUpdateManyWithoutDeploymentNestedInput
+  stateTransitions?: Prisma.DeploymentStateTransitionUncheckedUpdateManyWithoutDeploymentNestedInput
+  envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedUpdateManyWithoutDeploymentNestedInput
 }
 
 export type DeploymentCreateManyDeployedByInput = {
@@ -2324,6 +2572,7 @@ export type DeploymentUpdateWithoutDeployedByInput = {
   project?: Prisma.ProjectUpdateOneRequiredWithoutDeploymentsNestedInput
   logs?: Prisma.DeploymentLogUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -2370,6 +2619,7 @@ export type DeploymentUncheckedUpdateWithoutDeployedByInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   logs?: Prisma.DeploymentLogUncheckedUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -2502,6 +2752,7 @@ export type DeploymentUpdateWithoutProjectInput = {
   deployedBy?: Prisma.UserUpdateOneWithoutDeploymentsTriggeredNestedInput
   logs?: Prisma.DeploymentLogUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -2548,6 +2799,7 @@ export type DeploymentUncheckedUpdateWithoutProjectInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   logs?: Prisma.DeploymentLogUncheckedUpdateManyWithoutDeploymentNestedInput
   stateTransitions?: Prisma.DeploymentStateTransitionUncheckedUpdateManyWithoutDeploymentNestedInput
+  notificationEvents?: Prisma.NotificationEventUncheckedUpdateManyWithoutDeploymentNestedInput
   envSnapshot?: Prisma.DeploymentEnvSnapshotUncheckedUpdateManyWithoutDeploymentNestedInput
 }
 
@@ -2602,12 +2854,14 @@ export type DeploymentUncheckedUpdateManyWithoutProjectInput = {
 export type DeploymentCountOutputType = {
   logs: number
   stateTransitions: number
+  notificationEvents: number
   envSnapshot: number
 }
 
 export type DeploymentCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   logs?: boolean | DeploymentCountOutputTypeCountLogsArgs
   stateTransitions?: boolean | DeploymentCountOutputTypeCountStateTransitionsArgs
+  notificationEvents?: boolean | DeploymentCountOutputTypeCountNotificationEventsArgs
   envSnapshot?: boolean | DeploymentCountOutputTypeCountEnvSnapshotArgs
 }
 
@@ -2633,6 +2887,13 @@ export type DeploymentCountOutputTypeCountLogsArgs<ExtArgs extends runtime.Types
  */
 export type DeploymentCountOutputTypeCountStateTransitionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.DeploymentStateTransitionWhereInput
+}
+
+/**
+ * DeploymentCountOutputType without action
+ */
+export type DeploymentCountOutputTypeCountNotificationEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.NotificationEventWhereInput
 }
 
 /**
@@ -2689,6 +2950,7 @@ export type DeploymentSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   deployedBy?: boolean | Prisma.Deployment$deployedByArgs<ExtArgs>
   logs?: boolean | Prisma.Deployment$logsArgs<ExtArgs>
   stateTransitions?: boolean | Prisma.Deployment$stateTransitionsArgs<ExtArgs>
+  notificationEvents?: boolean | Prisma.Deployment$notificationEventsArgs<ExtArgs>
   envSnapshot?: boolean | Prisma.Deployment$envSnapshotArgs<ExtArgs>
   _count?: boolean | Prisma.DeploymentCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["deployment"]>
@@ -2835,6 +3097,7 @@ export type DeploymentInclude<ExtArgs extends runtime.Types.Extensions.InternalA
   deployedBy?: boolean | Prisma.Deployment$deployedByArgs<ExtArgs>
   logs?: boolean | Prisma.Deployment$logsArgs<ExtArgs>
   stateTransitions?: boolean | Prisma.Deployment$stateTransitionsArgs<ExtArgs>
+  notificationEvents?: boolean | Prisma.Deployment$notificationEventsArgs<ExtArgs>
   envSnapshot?: boolean | Prisma.Deployment$envSnapshotArgs<ExtArgs>
   _count?: boolean | Prisma.DeploymentCountOutputTypeDefaultArgs<ExtArgs>
 }
@@ -2854,6 +3117,7 @@ export type $DeploymentPayload<ExtArgs extends runtime.Types.Extensions.Internal
     deployedBy: Prisma.$UserPayload<ExtArgs> | null
     logs: Prisma.$DeploymentLogPayload<ExtArgs>[]
     stateTransitions: Prisma.$DeploymentStateTransitionPayload<ExtArgs>[]
+    notificationEvents: Prisma.$NotificationEventPayload<ExtArgs>[]
     envSnapshot: Prisma.$DeploymentEnvSnapshotPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
@@ -3296,6 +3560,7 @@ export interface Prisma__DeploymentClient<T, Null = never, ExtArgs extends runti
   deployedBy<T extends Prisma.Deployment$deployedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Deployment$deployedByArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   logs<T extends Prisma.Deployment$logsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Deployment$logsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DeploymentLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   stateTransitions<T extends Prisma.Deployment$stateTransitionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Deployment$stateTransitionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DeploymentStateTransitionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  notificationEvents<T extends Prisma.Deployment$notificationEventsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Deployment$notificationEventsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationEventPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   envSnapshot<T extends Prisma.Deployment$envSnapshotArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Deployment$envSnapshotArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DeploymentEnvSnapshotPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
@@ -3832,6 +4097,30 @@ export type Deployment$stateTransitionsArgs<ExtArgs extends runtime.Types.Extens
   take?: number
   skip?: number
   distinct?: Prisma.DeploymentStateTransitionScalarFieldEnum | Prisma.DeploymentStateTransitionScalarFieldEnum[]
+}
+
+/**
+ * Deployment.notificationEvents
+ */
+export type Deployment$notificationEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the NotificationEvent
+   */
+  select?: Prisma.NotificationEventSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the NotificationEvent
+   */
+  omit?: Prisma.NotificationEventOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.NotificationEventInclude<ExtArgs> | null
+  where?: Prisma.NotificationEventWhereInput
+  orderBy?: Prisma.NotificationEventOrderByWithRelationInput | Prisma.NotificationEventOrderByWithRelationInput[]
+  cursor?: Prisma.NotificationEventWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.NotificationEventScalarFieldEnum | Prisma.NotificationEventScalarFieldEnum[]
 }
 
 /**

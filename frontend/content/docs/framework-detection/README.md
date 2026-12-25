@@ -196,7 +196,8 @@ const LOCKFILE_TO_PACKAGE_MANAGER = [
   { lockfile: 'package-lock.json', info: { id: 'npm',   installCommand: 'npm ci --legacy-peer-deps' } },
 ];
 ```
-Falls back to plain `npm install` if no lockfile is present at all.
+Falls back to plain `npm install` if no lockfile is present at all. A
+repository with no `package.json` gets no install command: see below.
 
 **Why `npm ci` requires finding the lockfile first, rather than being the
 default.** `npm ci` demands an exact, present, matching lockfile or it
@@ -218,6 +219,26 @@ framework tells you *what* to build (the build command, the output
 directory), the lockfile tells you *how* to install dependencies. A
 Vite project installed with pnpm gets Vite's `buildCommand`/
 `outputDirectory` and pnpm's `installCommand`, combined.
+
+## Repositories without a package.json or a build script
+
+When no framework is found, the `static` preset fills in only the commands that
+can work:
+
+| The root directory has | Install | Build | Output directory |
+|---|---|---|---|
+| No `package.json` | none | none | `.` |
+| A `package.json` without a `build` script | yes | none | `.` |
+| A `package.json` with a `build` script | yes | `npm run build` | `.` |
+
+An empty command means the step is skipped, and the files are served as they
+are. So a folder with just an `index.html` deploys without any settings. In the
+last row, set the output directory to the folder your script writes to.
+
+`build-engine` applies the same rule to static builds (`build-plan.js`). It
+also skips a plain `npm install` that an older project has stored if the
+repository has no `package.json` at all. `.git` and a top-level `node_modules`
+are never uploaded.
 
 ## Detection output is a draft, not a write
 

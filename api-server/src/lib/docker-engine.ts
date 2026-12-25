@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as http from 'node:http';
 import { env } from './env';
@@ -162,4 +162,116 @@ export async function dockerListImageTags(repository: string): Promise<string[]>
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.endsWith(':<none>'));
+}
+
+export type LogStream = 'stdout' | 'stderr';
+
+export interface ContainerLogsQuery {
+  name: string;
+  /** RFC 3339, inclusive, up to nanoseconds. */
+  since: string;
+  /** RFC 3339, inclusive. Leave out for "up to now". */
+  until?: string;
+  /** Reading stops after this many bytes. */
+  maxBytes: number;
+  timeoutMs: number;
+}
+
+/**
+ * How a read ended. Unless it is 'complete', the lines passed on are only the
+ * oldest part of the window.
+ */
+export type ContainerLogsResult = 'complete' | 'too_large' | 'timeout' | 'no_container';
+
+/** `timestamp` always has nine decimals and ends in Z, so two of them compare as strings. */
+export type OnLogLine = (stream: LogStream, timestamp: string, text: string) => void;
+
+const LOG_LINE = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z) ?([\s\S]*)$/;
+/** One line is kept in memory up to here; the rest of it is dropped. */
+const MAX_LOG_LINE_BYTES = 64 * 1024;
+
+/** Splits a byte stream into lines without ever holding more than MAX_LOG_LINE_BYTES of one. */
+function lineSplitter(onLine: (line: string) => void) {
+  let parts: Buffer[] = [];
+  let size = 0;
+  const keep = (part: Buffer) => {
+    const room = MAX_LOG_LINE_BYTES - size;
+    if (room <= 0 || part.length === 0) return;
+    parts.push(part.subarray(0, room));
+    size += Math.min(part.length, room);
+  };
+  const flush = () => {
+    if (size > 0) onLine(Buffer.concat(parts).toString('utf8'));
+    parts = [];
+    size = 0;
+  };
+  return {
+    push(chunk: Buffer) {
+      let start = 0;
+      for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
+        keep(chunk.subarray(start, end));
+        flush();
+        start = end + 1;
+      }
+      keep(chunk.subarray(start));
+    },
+    flush,
+  };
+}
+
+/**
+ * `docker logs --timestamps` for one window of time. Lines are handed over as
+ * they arrive, oldest first within each stream, so a chatty container never
+ * has to fit in memory. Works on a stopped container too.
+ */
+export function dockerLogs(query: ContainerLogsQuery, onLine: OnLogLine): Promise<ContainerLogsResult> {
+  const args = ['logs', '--timestamps', '--since', query.since];
+  if (query.until) args.push('--until', query.until);
+  args.push(query.name);
+
+  return new Promise((resolve, reject) => {
+    const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let bytes = 0;
+    let stopped: 'too_large' | 'timeout' | null = null;
+    /** Lines without a timestamp come from the docker CLI, not from the app. */
+    let cliMessage = '';
+
+    const stop = (reason: 'too_large' | 'timeout') => {
+      stopped ??= reason;
+      child.kill('SIGKILL');
+    };
+    const timer = setTimeout(() => stop('timeout'), query.timeoutMs);
+
+    const read = (stream: LogStream) => {
+      const lines = lineSplitter((line) => {
+        const match = LOG_LINE.exec(line);
+        if (match) onLine(stream, match[1]!, match[2]!);
+        else if (stream === 'stderr') cliMessage = `${cliMessage}${line}\n`.slice(0, 2_000);
+      });
+      child[stream].on('data', (chunk: Buffer) => {
+        if (stopped) return;
+        bytes += chunk.length;
+        lines.push(chunk);
+        if (bytes > query.maxBytes) stop('too_large');
+      });
+      // A line cut off by stop() isn't passed on: it may miss its end.
+      child[stream].on('end', () => {
+        if (!stopped) lines.flush();
+      });
+    };
+    read('stdout');
+    read('stderr');
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (stopped) return resolve(stopped);
+      if (code === 0) return resolve('complete');
+      if (/No such container/i.test(cliMessage)) return resolve('no_container');
+      reject(new Error(`docker logs exited with code ${code}: ${cliMessage.trim()}`));
+    });
+  });
 }

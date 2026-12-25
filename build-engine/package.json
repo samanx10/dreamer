@@ -7,7 +7,7 @@
   "type": "commonjs",
   "main": "script.js",
   "scripts": {
-    "test": "node --test run-pool.test.js git-refs.test.js redis.test.js output-layout.test.js"
+    "test": "node --test run-pool.test.js git-refs.test.js redis.test.js output-layout.test.js clone-repo.test.js build-plan.test.js deployment-url.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1071.0",

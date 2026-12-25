@@ -79,6 +79,7 @@ export function GitSection() {
 
   return (
     <SettingsSection
+      id="git"
       title="Git"
       description={
         <>

@@ -32,6 +32,53 @@ authenticated with the one operator-wide Personal Access Token set in
 Settings → Git (see [`auth/README.md`](../auth/README.md)) — no per-repo
 installation step, no OAuth flow inside the wizard.
 
+## Starting from a template
+
+**New project** can also offer templates: React, Vue and Svelte (all with
+Vite), and a static Next.js export. They are off until you set this in
+`api-server/.env`:
+
+```
+TEMPLATE_REPO_OWNER=<GitHub user or organization>
+```
+
+That account must have the template repositories, named
+`dreamer-starter-vite-react`, `dreamer-starter-vue`, `dreamer-starter-svelte`
+and `dreamer-starter-next-static`. Each one must be public and marked as a
+template repository on GitHub. Any that is missing isn't shown.
+[Apply the change](../SELF-HOSTING.md#day-2-operations) by recreating
+`api-server`.
+
+Choosing a template creates a repository in the GitHub account the stored git
+token belongs to, then the project, then the first deployment. So the token
+must be allowed to create repositories:
+
+- **Classic token:** `repo`, or `public_repo` if you only create public ones.
+- **Fine-grained token:** access to **All repositories**, with
+  **Administration: Read and write** and **Contents: Read-only**.
+
+A read-only token still works for everything else.
+
+## The Deploy button
+
+A public repository can carry a button that opens Dreamer with that repository
+filled in. Copy the Markdown from the project's **Settings → Deploy button**.
+It looks like this:
+
+```md
+[![Deploy with Dreamer](http://localhost:3000/deploy-button.svg)](http://localhost:3000/new/clone?repo=https%3A%2F%2Fgithub.com%2Fowner%2Frepo)
+```
+
+Whoever clicks it signs in, sees the repository and its build settings, and has
+to confirm. Opening the link never creates or deploys anything. Only github.com
+repositories are accepted.
+
+**It is only useful to people who can reach your dashboard and sign in to it.**
+There is one admin account and no sign-up, so for most installs that is you.
+The address comes from `NEXT_PUBLIC_SITE_URL`, which is built into the frontend
+and is `http://localhost:3000` by default. With that address the button's image
+doesn't load on GitHub either.
+
 ## Slugs: the project's public identity
 
 `Project.slug` is what shows up in the dashboard, and — for a **static**

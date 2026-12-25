@@ -13,7 +13,10 @@ export async function listEnvVariablesHandler(req: Request, res: Response) {
     req.user!.id,
     environment
   );
-  res.status(200).json({ envVariables });
+  // API tokens see values only with env:reveal, also the non-secret ones a
+  // signed-in user gets with the list.
+  const hideValues = req.apiToken && !req.apiToken.scopes.includes('env:reveal');
+  res.status(200).json({ envVariables: hideValues ? envVariables.map((v) => ({ ...v, value: null })) : envVariables });
 }
 
 export async function createEnvVariableHandler(req: Request, res: Response) {

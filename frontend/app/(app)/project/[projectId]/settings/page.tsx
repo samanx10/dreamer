@@ -1,6 +1,7 @@
 "use client";
 
 import { BuildSection } from "@/components/settings/BuildSection";
+import { DeployButtonSection } from "@/components/settings/DeployButtonSection";
 import { DangerZoneSection } from "@/components/settings/DangerZoneSection";
 import { GeneralSection } from "@/components/settings/GeneralSection";
 import { GitSection } from "@/components/settings/GitSection";
@@ -14,6 +15,7 @@ export default function ProjectSettingsPage() {
         <GeneralSection />
         <BuildSection />
         <GitSection />
+        <DeployButtonSection />
         <DangerZoneSection />
       </div>
     </div>

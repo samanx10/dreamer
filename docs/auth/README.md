@@ -131,6 +131,18 @@ decade.
 That's the whole credential model: one encrypted PAT, no App
 registration, no installation flow, no token cache to invalidate.
 
+## API tokens and CLI sign-in
+
+Scripts and the `dreamer` CLI use an API token instead of a session. It starts
+with `dr_`, carries only the permissions you chose, and is stored as a hash.
+See [API tokens](../api/tokens.md) for the permissions and what a token can
+never do.
+
+`dreamer login` gets one without a copy and paste. The CLI shows a short code,
+you type it on `/dashboard/cli` while signed in to the dashboard, choose the
+permissions and approve. The code expires after 10 minutes. See
+[CLI](../api/cli.md#sign-in).
+
 ## Middleware: `requireAuth`
 
 Every protected route runs through one middleware that does exactly one

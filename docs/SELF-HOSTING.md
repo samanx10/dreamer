@@ -117,7 +117,8 @@ clone and deploy with no token at all.
    also want [push-to-deploy](#optional-push-to-deploy-on-git-push) to
    auto-register its webhook for you later, add **Webhooks: Read and
    write** too — otherwise you'll add the webhook by hand, which needs
-   no extra scope.
+   no extra scope. [Templates](./projects/README.md#starting-from-a-template)
+   need a token that may create repositories.
 3. In the dashboard: **Settings → Git** → paste the token → Save. It's
    encrypted at rest (AES-256-GCM) the same way env vars are.
 
@@ -159,6 +160,18 @@ already have — nothing extra to issue. nginx proxies *only* that exact
 path; every other route 404s at the edge before ever reaching
 `api-server`, whether or not push-to-deploy is enabled.
 
+## Optional: notifications, templates and the CLI
+
+None of these is needed to deploy.
+
+- **[Notifications](./notifications/README.md)**: the bell in the dashboard
+  always works. Add Slack, Discord or a webhook per project in the dashboard.
+  There is nothing to set on the server.
+- **[Templates](./projects/README.md#starting-from-a-template)**: hidden until
+  you set `TEMPLATE_REPO_OWNER` in `api-server/.env`.
+- **[The `dreamer` CLI](./api/cli.md)**: deploy from your own computer, through
+  the same SSH tunnel as the dashboard.
+
 ## Verify the install
 
 ```bash
@@ -194,20 +207,31 @@ docker compose --env-file .env.deploy logs -f api-server
 docker compose --env-file .env.deploy logs -f build-worker
 ```
 
-**Restart a service** after changing its `.env`:
+**Apply a change** to `api-server/.env` (`restart` alone doesn't read the file
+again):
 ```bash
-docker compose --env-file .env.deploy restart api-server build-worker
+docker compose --env-file .env.deploy up -d api-server build-worker
 ```
 
 **Update to a new version of the code**:
 ```bash
 git pull
-docker compose --env-file .env.deploy up -d --build
+docker compose --env-file .env.deploy build
 docker compose --env-file .env.deploy run --rm --entrypoint sh api-server \
-  -c "npx prisma migrate deploy"   # only if the update includes a schema migration
+  -c "npx prisma migrate deploy"
+docker compose --env-file .env.deploy up -d
+docker build -t dreamer-build-engine:local build-engine
 ```
+Keep this order: the new API expects the new tables, and the new build image
+expects the new API. Migrations don't run when `api-server` starts, so don't
+skip that line. It does nothing when there is nothing to apply.
+Back up Postgres first (see below). Your `.env` files need no changes.
 
-**Rebuild the build-engine image** (if `build-engine/` itself changed):
+This applies to the update that adds notifications, runtime logs, API tokens and
+the new metrics. One of its migrations adds an index to the build log table, and
+new log lines wait while it is built, so don't update in the middle of a deploy.
+
+**Rebuild only the build-engine image**:
 ```bash
 docker build -t dreamer-build-engine:local build-engine
 ```
@@ -226,7 +250,7 @@ docker run --rm -v <this-repo>/local-engine_minio_data:/data -v "$(pwd)":/backup
 ```
 
 **Rotate a secret** (e.g. you suspect `ENCRYPTION_KEY` leaked): edit
-`api-server/.env` directly, restart `api-server`/`build-worker`.
+`api-server/.env` directly, then apply the change as above.
 Rotating `ENCRYPTION_KEY` specifically makes the stored git token
 undecryptable — you'll need to re-enter it in Settings.
 

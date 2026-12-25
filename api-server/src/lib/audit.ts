@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { getContextApiToken } from './logger';
 import type { Prisma } from '../generated/prisma/client';
 
 export interface AuditMeta {
@@ -22,6 +23,10 @@ export async function audit(
   meta: AuditMeta = {},
   options: AuditOptions = {}
 ): Promise<void> {
+  // An action taken with an API token records which token it was.
+  const apiTokenId = getContextApiToken();
+  const metadata = apiTokenId ? { ...(options.metadata as Prisma.InputJsonObject | undefined), apiTokenId } : options.metadata;
+
   await prisma.auditLog.create({
     data: {
       userId,
@@ -30,7 +35,7 @@ export async function audit(
       userAgent: meta.userAgent,
       resourceType: options.resourceType,
       resourceId: options.resourceId,
-      metadata: options.metadata,
+      metadata,
     },
   });
 }

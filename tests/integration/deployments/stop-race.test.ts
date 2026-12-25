@@ -44,6 +44,7 @@ let store: ReturnType<typeof installDeploymentStore>;
 beforeEach(() => {
   vi.clearAllMocks();
   store = installDeploymentStore(prismaMock);
+  prismaMock.deploymentStateTransition.findFirst.mockResolvedValue({ createdAt: new Date() });
   store.addProject({ id: 'project-1', slug: 'demo-app', activeDeploymentId: null });
   prismaMock.customDomain.findMany.mockResolvedValue([]);
   prismaMock.auditLog.create.mockResolvedValue({});
@@ -79,6 +80,14 @@ describe('stopDeployment in each status', () => {
     expect(result.status).toBe('LAUNCHING');
     expect(store.get('dep').cancelRequested).toBe(true);
     expect(deploymentEngine.stopBuildTask).not.toHaveBeenCalled();
+  });
+
+  it('LAUNCHING abandoned by a dead worker: finishes CANCELLED', async () => {
+    store.addDeployment({ id: 'dep', status: 'LAUNCHING' });
+    prismaMock.deploymentStateTransition.findFirst.mockResolvedValueOnce({ createdAt: new Date(Date.now() - 16 * 60_000) });
+    const result = await stopDeployment('dep', 'user-1', META);
+    expect(result.status).toBe('CANCELLED');
+    expect(store.get('dep').cancelRequested).toBe(true);
   });
 
   it('LAUNCHING with a build container already written: removes it and finishes STOPPED', async () => {

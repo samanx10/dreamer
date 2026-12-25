@@ -80,3 +80,31 @@ export const EnvironmentTarget = {
 } as const
 
 export type EnvironmentTarget = (typeof EnvironmentTarget)[keyof typeof EnvironmentTarget]
+
+
+export const NotificationEventType = {
+  DEPLOYMENT_SUCCEEDED: 'DEPLOYMENT_SUCCEEDED',
+  DEPLOYMENT_FAILED: 'DEPLOYMENT_FAILED',
+  TEST: 'TEST'
+} as const
+
+export type NotificationEventType = (typeof NotificationEventType)[keyof typeof NotificationEventType]
+
+
+export const NotificationChannelType = {
+  SLACK: 'SLACK',
+  DISCORD: 'DISCORD',
+  WEBHOOK: 'WEBHOOK'
+} as const
+
+export type NotificationChannelType = (typeof NotificationChannelType)[keyof typeof NotificationChannelType]
+
+
+export const NotificationDeliveryStatus = {
+  PENDING: 'PENDING',
+  SENDING: 'SENDING',
+  DELIVERED: 'DELIVERED',
+  FAILED: 'FAILED'
+} as const
+
+export type NotificationDeliveryStatus = (typeof NotificationDeliveryStatus)[keyof typeof NotificationDeliveryStatus]

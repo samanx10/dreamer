@@ -25,7 +25,7 @@ async fn main() -> Result<()> {
     let port = env::var("PORT")
         .unwrap_or_else(|_| "9000".into())
         .parse::<u16>()?;
-    let base_domain = env::var("BASE_DOMAIN").unwrap_or_else(|_| "singularitydev.xyz".into());
+    let base_domain = env::var("BASE_DOMAIN").unwrap_or_else(|_| "localtest.me".into());
     let static_base = url::Url::parse(&env::var("BASE_PATH").context("BASE_PATH is required")?)?;
     let database_url = env::var("DATABASE_URL").context("DATABASE_URL is required")?;
     let redis_url = env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into());

@@ -64,6 +64,7 @@ export function BuildSection() {
 
   return (
     <SettingsSection
+      id="build"
       title="Build and output"
       description={
         <>

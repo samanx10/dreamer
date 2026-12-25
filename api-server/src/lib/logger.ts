@@ -5,6 +5,8 @@ interface LogContext {
   correlationId: string;
   /** e.g. 'http' | 'build-worker' | 'log-relay' — which part of the system this log came from. */
   source: string;
+  /** Set when the request was made with an API token, so logs and audit rows can say which one. */
+  apiTokenId?: string;
 }
 
 const storage = new AsyncLocalStorage<LogContext>();
@@ -24,6 +26,15 @@ export function getCorrelationId(): string | undefined {
   return storage.getStore()?.correlationId;
 }
 
+export function setContextApiToken(apiTokenId: string): void {
+  const ctx = storage.getStore();
+  if (ctx) ctx.apiTokenId = apiTokenId;
+}
+
+export function getContextApiToken(): string | undefined {
+  return storage.getStore()?.apiTokenId;
+}
+
 type Level = 'info' | 'warn' | 'error';
 
 function emit(level: Level, message: string, meta?: Record<string, unknown>) {
@@ -34,6 +45,7 @@ function emit(level: Level, message: string, meta?: Record<string, unknown>) {
     message,
     correlationId: ctx?.correlationId,
     source: ctx?.source,
+    apiTokenId: ctx?.apiTokenId,
     ...meta,
   };
   // One JSON line per log — trivially greppable by correlationId and

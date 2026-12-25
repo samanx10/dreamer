@@ -89,10 +89,11 @@ downstream.** `build-engine`'s `script.js` branches its ENTIRE pipeline
 on this single value immediately after cloning — see the two deep-dive
 docs for what each branch actually does.
 
-The resolved build config fields fall back to sane defaults inside
-`build-engine` when null (`npm ci --legacy-peer-deps`, `npm run build`,
-`dist`) — so a project created before per-project build settings shipped
-keeps building identically, no migration needed.
+When a build config field is empty, `build-engine` falls back to
+`npm ci --legacy-peer-deps`, `npm run build` and `dist`. For a static build
+it first checks that there is something to run: without a `package.json` or a
+`build` script the step is skipped (see
+[framework detection](../framework-detection/README.md#repositories-without-a-packagejson-or-a-build-script)).
 
 ### Private repos
 
@@ -135,6 +136,22 @@ Two things worth understanding about this path:
   last one DYNAMIC-only — see
   [dynamic-deployments.md](./dynamic-deployments.md)). `log-relay.ts`
   branches on this field to decide what to persist and how.
+
+## Runtime logs: what a live app prints
+
+Build logs end when the build does. For a **dynamic** app, the project's
+**Runtime logs** page shows what the app prints to stdout and stderr while it
+runs. Dreamer reads it from the live deployment's Docker container.
+
+- Pick a range from 15 minutes to 7 days and search the text. The search is
+  case-sensitive.
+- **The logs belong to the container.** They are gone once it is replaced or
+  removed, so a new deployment, a promote or a rollback starts an empty log.
+  Send anything you need to keep to a logging service from the app.
+- A static site has no runtime logs, because none of its code runs on the
+  server.
+
+On the server, `docker logs dreamer-app-<project-slug>` shows the same output.
 
 ## The status state machine
 

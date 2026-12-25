@@ -34,6 +34,7 @@ export function createPrismaMock() {
     },
     deploymentStateTransition: {
       create: vi.fn(),
+      findFirst: vi.fn(),
     },
     deploymentEnvSnapshot: {
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -44,10 +45,21 @@ export function createPrismaMock() {
       createManyAndReturn: vi.fn(),
       findMany: vi.fn(),
     },
+    projectMetricInterval: {
+      findMany: vi.fn(),
+    },
     webhookDelivery: {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+    },
+    apiToken: {
+      count: vi.fn().mockResolvedValue(0),
+      create: vi.fn(),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      findMany: vi.fn().mockResolvedValue([]),
+      findUnique: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: {
       create: vi.fn(),
@@ -71,6 +83,41 @@ export function createPrismaMock() {
       deleteMany: vi.fn(),
       findMany: vi.fn(),
     },
+    notificationEvent: {
+      create: vi.fn().mockResolvedValue({ id: 'event-1' }),
+      findUnique: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationChannel: {
+      count: vi.fn().mockResolvedValue(0),
+      create: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    notificationDelivery: {
+      create: vi.fn(),
+      createManyAndReturn: vi.fn().mockResolvedValue([]),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    notificationDeliveryAttempt: {
+      create: vi.fn(),
+    },
+    notification: {
+      create: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    $executeRaw: vi.fn().mockResolvedValue(0),
+    $queryRaw: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn(async (arg: unknown) => {
       if (typeof arg === 'function') {
         return (arg as (tx: typeof mock) => unknown)(mock);

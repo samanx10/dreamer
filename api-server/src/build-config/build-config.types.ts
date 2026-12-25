@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { repoFullNameSchema } from '../lib/github-repo-name';
 import type { FrameworkPresetId } from './framework-presets';
 
 export const detectBuildConfigSchema = z.object({
   body: z.object({
-    repoFullName: z.string().min(1).max(512),
+    repoFullName: repoFullNameSchema,
     branch: z.string().min(1).max(255).trim(),
     // Empty string means "repo root" — distinct from undefined so the
     // wizard can always send a value once the root-directory step has been

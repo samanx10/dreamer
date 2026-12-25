@@ -39,6 +39,11 @@ If you're new to this system, read these in order:
 
 ## Other references
 
+- **[Notifications](./notifications/README.md)** — hear about deployments in
+  Slack, Discord or your own server, and check the signature of a webhook.
+- **[CLI](./api/cli.md)** and **[API tokens](./api/tokens.md)** — deploy and
+  read build logs from a terminal or a script.
+- **[API Reference](../frontend/content/docs/api/reference.md)** — every endpoint a token can call.
 - **[Self-Hosting Guide](./SELF-HOSTING.md)** — installing and operating
   the whole stack on your own VPS, from `install.sh` to day-2 operations.
 

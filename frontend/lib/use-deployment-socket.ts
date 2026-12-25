@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { io, type Socket } from "socket.io-client";
-import { getAccessToken, onAccessTokenChange } from "./api-client";
-import { SOCKET_URL } from "./config";
 import type { DeploymentStatus, LogLine } from "./dashboard-types";
+import { openSocket } from "./socket";
 
 interface UseDeploymentSocketOptions {
   /** Skip connecting entirely if the deployment was already terminal on first load — no event will ever arrive. */
   enabled: boolean;
   onLog: (log: LogLine) => void;
   onStatus: (status: DeploymentStatus, url: string | null) => void;
+  /** The room is joined, on the first connect and every reconnect. Fetch what was sent before that. */
+  onSubscribed?: () => void;
 }
 
 /**
@@ -20,7 +20,7 @@ interface UseDeploymentSocketOptions {
  * apps/frontend/app/demo/page.tsx, plus the access-token handshake that
  * page never needed (it predates auth entirely).
  */
-export function useDeploymentSocket(deploymentId: string, { enabled, onLog, onStatus }: UseDeploymentSocketOptions) {
+export function useDeploymentSocket(deploymentId: string, { enabled, onLog, onStatus, onSubscribed }: UseDeploymentSocketOptions) {
   const [connected, setConnected] = useState(false);
 
   // Refs, not dependencies — this hook re-renders far less than the
@@ -30,20 +30,22 @@ export function useDeploymentSocket(deploymentId: string, { enabled, onLog, onSt
   // hook's effect dependency array down to just [deploymentId, enabled].
   const onLogRef = useRef(onLog);
   const onStatusRef = useRef(onStatus);
+  const onSubscribedRef = useRef(onSubscribed);
 
   useEffect(() => {
     onLogRef.current = onLog;
     onStatusRef.current = onStatus;
+    onSubscribedRef.current = onSubscribed;
   });
 
   useEffect(() => {
     if (!enabled) return;
 
-    const socket: Socket = io(SOCKET_URL, { auth: { token: getAccessToken() } });
+    const { socket, close } = openSocket();
 
     socket.on("connect", () => {
       setConnected(true);
-      socket.emit("subscribe", deploymentId);
+      socket.emit("subscribe", deploymentId, () => onSubscribedRef.current?.());
     });
     socket.on("disconnect", () => setConnected(false));
     socket.on("log", (log: LogLine) => onLogRef.current(log));
@@ -51,19 +53,7 @@ export function useDeploymentSocket(deploymentId: string, { enabled, onLog, onSt
       onStatusRef.current(e.status, e.url);
     });
 
-    // If the in-memory access token rotates (apiFetch's silent refresh)
-    // while this panel is open, update what the NEXT reconnect attempt
-    // sends — Socket.IO re-reads socket.auth on every reconnect, so this is
-    // enough to recover from a token rotation without forcing a disconnect
-    // mid-stream.
-    const unsubscribe = onAccessTokenChange((token) => {
-      socket.auth = { token };
-    });
-
-    return () => {
-      unsubscribe();
-      socket.disconnect();
-    };
+    return close;
   }, [deploymentId, enabled]);
 
   return { connected };

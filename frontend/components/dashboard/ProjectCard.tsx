@@ -11,7 +11,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Menu, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/Menu";
 import { RelativeTime } from "@/components/ui/RelativeTime";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { StatusPill } from "@/components/ui/StatusPill";
+import { StatusLight, StatusPill } from "@/components/ui/StatusPill";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { focusRing } from "@/components/ui/styles";
 import { createDeployment } from "@/lib/dashboard-api";
@@ -20,6 +20,7 @@ import { pluralize } from "@/lib/format";
 import { getProductionUrl } from "@/lib/projects-context";
 import { cn } from "@/lib/utils";
 import { firstLine, stripProtocol } from "./deployment-display";
+import { RequestsSparkline } from "./RequestsSparkline";
 
 /**
  * One project as a single link card. The visit link and the actions menu are
@@ -36,7 +37,7 @@ export function ProjectCard({ project }: { project: ProjectWithLatestDeployment 
     <div className="relative h-full min-w-0 animate-in">
       <CardLink href={`/project/${project.id}`} className="flex h-full flex-col p-4">
         <div className="flex min-w-0 items-center gap-3 pr-20">
-          <Avatar name={project.name} className="rounded-control" />
+          <Avatar name={project.name} shape="square" />
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-body-strong text-text">{project.name}</span>
             <span className="truncate font-mono text-caption text-text-subtle">{project.slug}</span>
@@ -49,13 +50,15 @@ export function ProjectCard({ project }: { project: ProjectWithLatestDeployment 
           ) : (
             <span className="text-caption text-text-subtle">No deployments yet</span>
           )}
-          {liveUrl && <span className="min-w-0 truncate font-mono text-caption text-text-muted">{stripProtocol(liveUrl)}</span>}
+          {liveUrl && <LiveUrl url={liveUrl} older={Boolean(latest) && !isCurrent} />}
         </div>
 
         <p className="mt-2 flex min-w-0 items-center gap-1.5 text-caption text-text-subtle">
           <GitCommitHorizontal width={14} height={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
           <span className="truncate">{commit ?? (latest ? "No commit message" : "Deploy to see your first build here")}</span>
+          {latest?.commitAuthor && <span className="max-w-24 shrink-0 truncate">by {latest.commitAuthor}</span>}
         </p>
+        {liveUrl && <RequestsSparkline hours={project.requests24h} className="mt-3" />}
 
         <div aria-hidden className="min-h-4 flex-1" />
         <div className="flex min-w-0 items-center gap-3 border-t border-border pt-3 text-caption text-text-subtle">
@@ -91,7 +94,22 @@ export function ProjectCard({ project }: { project: ProjectWithLatestDeployment 
   );
 }
 
-function ProjectCardMenu({ project, liveUrl }: { project: ProjectWithLatestDeployment; liveUrl: string | null }) {
+/** The URL serving traffic. `older`: the newest build isn't the one serving, so a green light says the site is still up. */
+export function LiveUrl({ url, older }: { url: string; older: boolean }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 font-mono text-caption text-text-muted">
+      {older && (
+        <>
+          <StatusLight tone="success" kind="steady" />
+          <span className="sr-only">Still live at </span>
+        </>
+      )}
+      <span className="truncate">{stripProtocol(url)}</span>
+    </span>
+  );
+}
+
+export function ProjectCardMenu({ project, liveUrl }: { project: ProjectWithLatestDeployment; liveUrl: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [deploying, setDeploying] = useState(false);

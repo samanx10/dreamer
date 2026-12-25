@@ -18,15 +18,20 @@ export const docsManifest: DocEntry[] = [
   { slug: "deployments", source: "deployments/overview.md", title: "Deployments Overview", group: "Core Concepts" },
   { slug: "deployments/static", source: "deployments/static-deployments.md", title: "Static Deployments", group: "Core Concepts" },
   { slug: "deployments/dynamic", source: "deployments/dynamic-deployments.md", title: "Dynamic (SSR) Deployments", group: "Core Concepts" },
+  { slug: "notifications", source: "notifications/README.md", title: "Notifications", group: "Core Concepts" },
   { slug: "reverse-proxy", source: "reverse-proxy/README.md", title: "Reverse Proxy", group: "Core Concepts" },
   { slug: "wildcard-domains", source: "reverse-proxy/wildcard-domains.md", title: "Wildcard Domains", group: "Core Concepts" },
+
+  { slug: "cli", source: "api/cli.md", title: "CLI", group: "CLI and API" },
+  { slug: "api-tokens", source: "api/tokens.md", title: "API Tokens", group: "CLI and API" },
+  { slug: "api-reference", source: "api/reference.md", title: "API Reference", group: "CLI and API" },
 
   { slug: "self-hosting", source: "SELF-HOSTING.md", title: "Self-Hosting Guide", group: "Guides" },
   { slug: "local-setup", source: "LOCAL-MODE.md", title: "Local setup Guide", group: "Guides" },
   { slug: "contributing", source: "CONTRIBUTING.md", title: "Contributing", group: "Guides" },
 ];
 
-export const docsGroups = ["Getting Started", "Core Concepts", "Guides"] as const;
+export const docsGroups = ["Getting Started", "Core Concepts", "CLI and API", "Guides"] as const;
 
 export function getDocBySlug(slug: string): DocEntry | undefined {
   return docsManifest.find((d) => d.slug === slug);

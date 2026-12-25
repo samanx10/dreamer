@@ -73,6 +73,8 @@ export interface LatestDeploymentSummary {
   url: string | null;
   branch: string;
   commitMessage: string | null;
+  /** Missing from older APIs. */
+  commitAuthor?: string | null;
   createdAt: string;
 }
 
@@ -80,6 +82,10 @@ export interface LatestDeploymentSummary {
 export interface ProjectWithLatestDeployment extends Project {
   deploymentCount: number;
   latestDeployment: LatestDeploymentSummary | null;
+  /** The URL serving traffic. undefined from older APIs: read it through productionUrlOf(). */
+  productionUrl?: string | null;
+  /** Requests per hour, oldest first. null or missing when unavailable. */
+  requests24h?: number[] | null;
 }
 
 // Mirrors PublicDeployment from the API's src/deployments/deployment.types.ts.
@@ -192,6 +198,24 @@ export interface GithubRepoSummary {
   updatedAt: string;
 }
 
+// Mirrors PublicTemplate from the API's src/templates/template.types.ts.
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  repoFullName: string;
+  defaultBranch: string;
+}
+
+// Mirrors OnboardingStatus from the API's src/onboarding/onboarding.service.ts.
+export interface OnboardingStatus {
+  /** A GitHub token is stored on this server. */
+  gitTokenSet: boolean;
+  project: { id: string; name: string } | null;
+  deployment: { id: string; status: DeploymentStatus } | null;
+  hasBeenLive: boolean;
+}
+
 // Mirrors RepoBranch from the API's src/integrations/github-repo.service.ts.
 export interface RepoBranch {
   name: string;
@@ -255,6 +279,9 @@ export interface MetricsSeriesPoint {
   status4xx: number;
   status5xx: number;
   avgResponseTimeMs: number;
+  /** null when the point has too few requests for a percentile. */
+  p50Ms?: number | null;
+  p95Ms?: number | null;
   bytesTransferred: number;
 }
 
@@ -268,7 +295,13 @@ export interface MetricTotals {
   status4xx: number;
   status5xx: number;
   errorRate: number;
+  /** 5xx only. */
+  serverErrorRate?: number;
   avgResponseTimeMs: number;
+  /** Time to first byte. null when latencySamples is too low. */
+  p50Ms?: number | null;
+  p95Ms?: number | null;
+  latencySamples?: number;
   maxResponseTimeMs: number;
   bytesTransferred: number;
 }
@@ -281,14 +314,66 @@ export interface MetricComparison {
   /** @deprecated Same value as visits. */
   visitors?: number | null;
   errorRate: number | null;
+  serverErrorRate?: number | null;
   avgResponseTimeMs: number | null;
+  p50Ms?: number | null;
+  p95Ms?: number | null;
+  bytesTransferred?: number | null;
 }
 
+/** The last half hour, whatever range is selected. */
+export interface SiteHealth {
+  status: "healthy" | "degraded" | "failing" | "quiet" | "idle" | "offline";
+  reason: "server_errors" | "slow" | null;
+  windowMinutes: number;
+  requests: number;
+  serverErrors: number;
+  p95Ms: number | null;
+  usualP95Ms: number | null;
+  lastRequestAt: string | null;
+}
+
+export interface TopPaths {
+  paths: { path: string; requests: number; status4xx: number; status5xx: number }[];
+  /** Requests on unlisted paths included. */
+  totalRequests: number;
+}
+
+// Optional fields are missing when the API is older than the dashboard.
 export interface ProjectMetricsSummary {
   range: MetricsRange;
   totals: MetricTotals;
+  previousTotals?: MetricTotals;
   comparedToPreviousPeriod: MetricComparison;
   series: MetricsSeriesPoint[];
+  /** The period before, point for point. */
+  previousSeries?: MetricsSeriesPoint[];
+  topPaths?: TopPaths;
+  health?: SiteHealth;
+  /** Requests a percentile needs. */
+  minSamples?: { p50: number; p95: number };
+}
+
+// Runtime logs: mirrors the API's src/runtime-logs/runtime-logs.types.ts.
+
+export type RuntimeLogRange = "15m" | "1h" | "6h" | "24h" | "7d";
+
+export type RuntimeLogsState = "ok" | "static" | "not_deployed" | "not_running";
+
+export interface RuntimeLogLine {
+  id: string;
+  timestamp: string;
+  message: string;
+  level: "ERROR" | "WARN" | "INFO";
+  source: "app";
+  truncated: boolean;
+}
+
+export interface RuntimeLogsPage {
+  state: RuntimeLogsState;
+  /** Oldest first. */
+  lines: RuntimeLogLine[];
+  olderCursor: string | null;
 }
 
 export type SslStatus = "pending" | "issuing" | "active" | "error";

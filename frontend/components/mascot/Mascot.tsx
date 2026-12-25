@@ -25,6 +25,8 @@ const MAX_DT = 0.064;
 const YAW_MAX = 16;
 const PITCH_MAX = 13;
 const PITCH = 10;
+/** Head turned well away and up: "I'm not looking" (next to a secret). */
+const LOOK_AWAY: Look = { yaw: -34, pitch: 20, mix: 1, spin: 0, wander: 0 };
 /** States that run forever on their own; any other state replays from its start when repeated. */
 const CONTINUOUS = new Set<StateId>(["idle", "thinking", "sleep"]);
 
@@ -51,6 +53,8 @@ export interface MascotProps {
   onMontageEnd?: () => void;
   /** Eyes follow the pointer (only on resting-face states). */
   follow?: boolean;
+  /** Turns away and keeps looking elsewhere, e.g. while a secret is on screen. Not together with `follow`. */
+  lookAway?: boolean;
   /** Draw one still frame, no animation loop. Forced by prefers-reduced-motion and Still mode. */
   frozen?: boolean;
   /** Rest expression id from the engine (default: neutral). */
@@ -108,6 +112,7 @@ export function Mascot({
   playKey = 0,
   onMontageEnd,
   follow = false,
+  lookAway = false,
   frozen = false,
   expression,
   paper = "var(--bg)",
@@ -151,6 +156,10 @@ export function Mascot({
     engine.setExpression(expr, clock.current);
   }, [engine, expr]);
 
+  useEffect(() => {
+    engine.setLook(lookAway ? LOOK_AWAY : null, clock.current);
+  }, [engine, lookAway]);
+
   // (Re)start the montage when it changes or playKey bumps.
   useEffect(() => {
     montageRef.current = active;
@@ -159,10 +168,12 @@ export function Mascot({
   }, [engine, active, playKey, still]);
 
   // A still frame is pure: a throwaway engine sampled at the state's representative pose.
-  const stillFrame = useMemo(
-    () => (still ? new BotEngine(R, firstState, shapeRadii, expr).sample(POSES[firstState]) : null),
-    [still, firstState, shapeRadii, expr],
-  );
+  const stillFrame = useMemo(() => {
+    if (!still) return null;
+    const posed = new BotEngine(R, firstState, shapeRadii, expr);
+    if (lookAway) posed.setLook(LOOK_AWAY, -1);
+    return posed.sample(POSES[firstState]);
+  }, [still, firstState, shapeRadii, expr, lookAway]);
   const shown = stillFrame ?? frame;
 
   // The animation loop. Skips drawing while off-screen; rAF itself stops in hidden tabs.
